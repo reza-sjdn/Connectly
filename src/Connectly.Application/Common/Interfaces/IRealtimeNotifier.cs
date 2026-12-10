@@ -1,4 +1,5 @@
 using Connectly.Application.Chat.Dtos;
+using Connectly.Application.Common.Dtos;
 using Connectly.Application.Groups.Models;
 using Connectly.Application.Notifications.Dtos;
 using Connectly.Application.Posts.Dtos;
@@ -13,5 +14,7 @@ public interface IRealtimeNotifier
     Task MessagesReadAsync(Guid userId, Guid readerId, DateTime readAtUtc, CancellationToken ct = default);
     Task CommentAddedAsync(Guid userId, Guid postId, CommentDto comment, CancellationToken ct = default);
     Task GroupMessageReceivedAsync(IEnumerable<Guid> userIds, GroupMessageDto message, CancellationToken ct = default);
+    Task MessageReactionsChangedAsync(IEnumerable<Guid> userIds, ReactionsChangedDto change, CancellationToken ct = default);
+    Task GroupMessageReactionsChangedAsync(IEnumerable<Guid> userIds, ReactionsChangedDto change, CancellationToken ct = default);
     Task PostStatsChangedAsync(Guid userId, Guid postId, int likesCount, int commentsCount, CancellationToken ct = default);
 }

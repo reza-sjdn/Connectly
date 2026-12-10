@@ -3,6 +3,7 @@ using Connectly.Domain.Entities.Follows;
 using Connectly.Domain.Entities.Groups;
 using Connectly.Domain.Entities.Notifications;
 using Connectly.Domain.Entities.Posts;
+using Connectly.Domain.Entities.Reactions;
 using Connectly.Domain.Entities.Stories;
 using Connectly.Domain.Entities.UserProfiles;
 using Microsoft.EntityFrameworkCore;
@@ -22,6 +23,8 @@ public interface IApplicationDbContext
     DbSet<Group> Groups { get; }
     DbSet<GroupMember> GroupMembers { get; }
     DbSet<GroupMessage> GroupMessages { get; }
+    DbSet<MessageReaction> MessageReactions { get; }
+    DbSet<GroupMessageReaction> GroupMessageReactions { get; }
     DbSet<Story> Stories { get; }
     DbSet<StoryView> StoryViews { get; }
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);

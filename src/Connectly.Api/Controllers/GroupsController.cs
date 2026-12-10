@@ -3,14 +3,17 @@ using Connectly.Application.Groups.Commands.ChangeMemberRole;
 using Connectly.Application.Groups.Commands.CreateGroup;
 using Connectly.Application.Groups.Commands.JoinGroup;
 using Connectly.Application.Groups.Commands.LeaveGroup;
+using Connectly.Application.Groups.Commands.RemoveGroupMessageReaction;
 using Connectly.Application.Groups.Commands.RemoveMember;
 using Connectly.Application.Groups.Commands.ReviewJoinRequest;
 using Connectly.Application.Groups.Commands.SendGroupMessage;
+using Connectly.Application.Groups.Commands.SetGroupMessageReaction;
 using Connectly.Application.Groups.Commands.UpdateGroup;
 using Connectly.Application.Groups.Enums;
 using Connectly.Application.Groups.Models;
 using Connectly.Application.Groups.Queries.GetGroup;
 using Connectly.Application.Groups.Queries.GetGroupMembers;
+using Connectly.Application.Groups.Queries.GetGroupMessageReactions;
 using Connectly.Application.Groups.Queries.GetGroupMessages;
 using Connectly.Application.Groups.Queries.GetGroupPosts;
 using Connectly.Application.Groups.Queries.GetGroups;
@@ -110,4 +113,20 @@ public class GroupsController(ISender sender) : ControllerBase
     [HttpPost("{id:guid}/messages")]
     public async Task<ActionResult<GroupMessageDto>> SendMessage(Guid id, SendGroupMessageRequest body, CancellationToken ct)
         => Ok(await sender.Send(new SendGroupMessageCommand(id, body.Content), ct));
+
+    // ---- reactions on a group chat message (members only) ----
+    [HttpPut("{id:guid}/messages/{messageId:guid}/reaction")]
+    public async Task<ActionResult<IReadOnlyList<ReactionSummaryDto>>> SetMessageReaction(
+        Guid id, Guid messageId, SetReactionRequest body, CancellationToken ct)
+        => Ok(await sender.Send(new SetGroupMessageReactionCommand(id, messageId, body.Type), ct));
+
+    [HttpDelete("{id:guid}/messages/{messageId:guid}/reaction")]
+    public async Task<ActionResult<IReadOnlyList<ReactionSummaryDto>>> RemoveMessageReaction(
+        Guid id, Guid messageId, CancellationToken ct)
+        => Ok(await sender.Send(new RemoveGroupMessageReactionCommand(id, messageId), ct));
+
+    [HttpGet("{id:guid}/messages/{messageId:guid}/reactions")]
+    public async Task<ActionResult<IReadOnlyList<ReactionDetailDto>>> MessageReactions(
+        Guid id, Guid messageId, CancellationToken ct)
+        => Ok(await sender.Send(new GetGroupMessageReactionsQuery(id, messageId), ct));
 }

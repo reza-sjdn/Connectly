@@ -3,8 +3,12 @@ import { Link } from 'react-router-dom';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useHubEvent, useRealtime } from '../realtime/RealtimeContext.jsx';
+import { insertAtCaret } from '../utils/emoji.js';
+import { applyReactionsChange, withReactions } from '../utils/reactions.js';
 import { timeAgo } from '../utils/time.js';
 import Avatar from './Avatar.jsx';
+import EmojiPicker from './EmojiPicker.jsx';
+import ReactableBubble from './ReactableBubble.jsx';
 
 const TYPING_THROTTLE_MS = 2000;
 const TYPING_IDLE_MS = 3000;
@@ -23,6 +27,7 @@ export default function ChatThread({ otherId, onActivity }) {
   const [peerTyping, setPeerTyping] = useState(false);
 
   const bottomRef = useRef(null);
+  const inputRef = useRef(null);
   const stickToBottom = useRef(true);
   const lastTypingSent = useRef(0);
   const idleTimer = useRef(null);
@@ -93,6 +98,18 @@ export default function ChatThread({ otherId, onActivity }) {
     if (isTyping) expireTimer.current = setTimeout(() => setPeerTyping(false), TYPING_EXPIRE_MS);   // in case "stopped" is lost
   });
 
+  // Someone (me in another tab, or the other person) changed a reaction.
+  // Do not auto-scroll: the reacted message is usually somewhere up in the history.
+  useHubEvent('MessageReactionsChanged', (change) => {
+    stickToBottom.current = false;
+    setMessages((prev) => applyReactionsChange(prev, change, me.id));
+  });
+
+  function updateReactions(messageId, reactions) {
+    stickToBottom.current = false;
+    setMessages((prev) => withReactions(prev, messageId, reactions));
+  }
+
   // ---- sending + typing indicator ----
   function stopTyping() {
     clearTimeout(idleTimer.current);
@@ -112,6 +129,14 @@ export default function ChatThread({ otherId, onActivity }) {
     }
     clearTimeout(idleTimer.current);
     idleTimer.current = setTimeout(stopTyping, TYPING_IDLE_MS);
+  }
+
+  function insertEmoji(emoji) {
+    const el = inputRef.current;
+    const result = insertAtCaret(el, text, emoji, 2000);
+    if (!result) return;
+    onType(result.value);
+    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(result.caret, result.caret); });
   }
 
   async function send(e) {
@@ -157,9 +182,13 @@ export default function ChatThread({ otherId, onActivity }) {
           const mine = m.senderId === me.id;
           return (
             <div key={m.id} className={`bubble-row ${mine ? 'mine' : 'theirs'}`}>
-              <div className="bubble" title={new Date(/[zZ]$/.test(m.createdAtUtc) ? m.createdAtUtc : `${m.createdAtUtc}Z`).toLocaleString()}>
-                {m.content}
-              </div>
+              <ReactableBubble
+                message={m}
+                mine={mine}
+                title={new Date(/[zZ]$/.test(m.createdAtUtc) ? m.createdAtUtc : `${m.createdAtUtc}Z`).toLocaleString()}
+                reactionsUrl={`/api/chat/messages/${m.id}`}
+                onChange={updateReactions}
+              />
               {mine && i === lastMineIndex && (
                 <div className="muted small">{m.readAtUtc ? `Seen ${timeAgo(m.readAtUtc)}` : 'Sent'}</div>
               )}
@@ -172,7 +201,8 @@ export default function ChatThread({ otherId, onActivity }) {
 
       {error && <div className="error">{error}</div>}
       <form className="thread-form" onSubmit={send}>
-        <input value={text} maxLength={2000} placeholder="Aa" onChange={(e) => onType(e.target.value)} onBlur={stopTyping} />
+        <EmojiPicker onPick={insertEmoji} />
+        <input ref={inputRef} value={text} maxLength={2000} placeholder="Aa" onChange={(e) => onType(e.target.value)} onBlur={stopTyping} />
         <button className="btn-primary" disabled={!text.trim()}>Send</button>
       </form>
     </div>

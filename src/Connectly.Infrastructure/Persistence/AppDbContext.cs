@@ -5,6 +5,7 @@ using Connectly.Domain.Entities.Follows;
 using Connectly.Domain.Entities.Groups;
 using Connectly.Domain.Entities.Notifications;
 using Connectly.Domain.Entities.Posts;
+using Connectly.Domain.Entities.Reactions;
 using Connectly.Domain.Entities.Stories;
 using Connectly.Domain.Entities.UserProfiles;
 using Connectly.Infrastructure.Identity;
@@ -28,6 +29,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider c
     public DbSet<Group> Groups => Set<Group>();
     public DbSet<GroupMember> GroupMembers => Set<GroupMember>();
     public DbSet<GroupMessage> GroupMessages => Set<GroupMessage>();
+    public DbSet<MessageReaction> MessageReactions => Set<MessageReaction>();
+    public DbSet<GroupMessageReaction> GroupMessageReactions => Set<GroupMessageReaction>();
     public DbSet<Story> Stories => Set<Story>();
     public DbSet<StoryView> StoryViews => Set<StoryView>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();

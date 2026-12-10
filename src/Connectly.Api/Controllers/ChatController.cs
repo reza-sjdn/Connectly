@@ -1,7 +1,10 @@
 using Connectly.Application.Chat.Commands.MarkConversationRead;
+using Connectly.Application.Chat.Commands.RemoveMessageReaction;
 using Connectly.Application.Chat.Commands.SendMessage;
+using Connectly.Application.Chat.Commands.SetMessageReaction;
 using Connectly.Application.Chat.Dtos;
 using Connectly.Application.Chat.Queries.GetConversations;
+using Connectly.Application.Chat.Queries.GetMessageReactions;
 using Connectly.Application.Chat.Queries.GetMessagesWith;
 using Connectly.Application.Chat.Queries.GetUnreadMessageCount;
 using Connectly.Application.Common.Dtos;
@@ -35,6 +38,20 @@ public class ChatController(ISender sender) : ControllerBase
     [HttpPost("with/{userId:guid}/messages")]
     public async Task<ActionResult<MessageDto>> Send(Guid userId, SendMessageRequest body, CancellationToken ct)
         => Ok(await sender.Send(new SendMessageCommand(userId, body.Content), ct));
+
+    // ---- reactions on a private message (participants only) ----
+    [HttpPut("messages/{messageId:guid}/reaction")]
+    public async Task<ActionResult<IReadOnlyList<ReactionSummaryDto>>> SetReaction(
+        Guid messageId, SetReactionRequest body, CancellationToken ct)
+        => Ok(await sender.Send(new SetMessageReactionCommand(messageId, body.Type), ct));
+
+    [HttpDelete("messages/{messageId:guid}/reaction")]
+    public async Task<ActionResult<IReadOnlyList<ReactionSummaryDto>>> RemoveReaction(Guid messageId, CancellationToken ct)
+        => Ok(await sender.Send(new RemoveMessageReactionCommand(messageId), ct));
+
+    [HttpGet("messages/{messageId:guid}/reactions")]
+    public async Task<ActionResult<IReadOnlyList<ReactionDetailDto>>> Reactions(Guid messageId, CancellationToken ct)
+        => Ok(await sender.Send(new GetMessageReactionsQuery(messageId), ct));
 
     [HttpPost("with/{userId:guid}/read")]
     public async Task<IActionResult> MarkRead(Guid userId, CancellationToken ct)

@@ -3,7 +3,11 @@ import { Link } from 'react-router-dom';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useHubEvent } from '../realtime/RealtimeContext.jsx';
+import { insertAtCaret } from '../utils/emoji.js';
+import { applyReactionsChange, withReactions } from '../utils/reactions.js';
 import { timeAgo } from '../utils/time.js';
+import EmojiPicker from './EmojiPicker.jsx';
+import ReactableBubble from './ReactableBubble.jsx';
 
 export default function GroupChat({ groupId }) {
   const { user: me } = useAuth();
@@ -13,6 +17,7 @@ export default function GroupChat({ groupId }) {
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const bottomRef = useRef(null);
+  const inputRef = useRef(null);
   const stick = useRef(true);
 
   useEffect(() => {
@@ -34,6 +39,26 @@ export default function GroupChat({ groupId }) {
   };
 
   useHubEvent('GroupMessageReceived', (m) => { if (m.groupId === groupId) add(m); });
+
+  // A member changed a reaction. Message ids are unique, so events for other groups simply match nothing.
+  // Do not auto-scroll: the reacted message is usually somewhere up in the history.
+  useHubEvent('GroupMessageReactionsChanged', (change) => {
+    stick.current = false;
+    setMessages((prev) => applyReactionsChange(prev, change, me.id));
+  });
+
+  function updateReactions(messageId, reactions) {
+    stick.current = false;
+    setMessages((prev) => withReactions(prev, messageId, reactions));
+  }
+
+  function insertEmoji(emoji) {
+    const el = inputRef.current;
+    const result = insertAtCaret(el, text, emoji, 2000);
+    if (!result) return;
+    setText(result.value);
+    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(result.caret, result.caret); });
+  }
 
   async function loadOlder() {
     const page = await api(`/api/groups/${groupId}/messages?pageSize=30&cursor=${encodeURIComponent(cursor)}`);
@@ -69,7 +94,12 @@ export default function GroupChat({ groupId }) {
                     {m.sender.firstName} {m.sender.lastName} · {timeAgo(m.createdAtUtc)}
                   </Link>
                 )}
-                <div className="bubble">{m.content}</div>
+                <ReactableBubble
+                  message={m}
+                  mine={mine}
+                  reactionsUrl={`/api/groups/${groupId}/messages/${m.id}`}
+                  onChange={updateReactions}
+                />
               </div>
             );
           })}
@@ -77,7 +107,8 @@ export default function GroupChat({ groupId }) {
         </div>
         {error && <div className="error">{error}</div>}
         <form className="thread-form" onSubmit={send}>
-          <input value={text} maxLength={2000} placeholder="Message the group" onChange={(e) => setText(e.target.value)} />
+          <EmojiPicker onPick={insertEmoji} />
+          <input ref={inputRef} value={text} maxLength={2000} placeholder="Message the group" onChange={(e) => setText(e.target.value)} />
           <button className="btn-primary" disabled={!text.trim()}>Send</button>
         </form>
       </div>

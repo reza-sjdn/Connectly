@@ -31,6 +31,11 @@ public class GetGroupMessagesQueryHandler(IApplicationDbContext db, ICurrentUser
 
         var hasMore = rows.Count > request.PageSize;
         var items = hasMore ? rows.Take(request.PageSize).ToList() : rows;
-        return new CursorPage<GroupMessageDto>(items, hasMore ? PageCursor.Encode(items[^1].CreatedAtUtc, items[^1].Id) : null);
+        var reactions = await GroupMessageReactionProjection.SummariesAsync(db, items.Select(m => m.Id).ToList(), me, ct);
+        var withReactions = items
+            .Select(m => reactions.TryGetValue(m.Id, out var chips) ? m with { Reactions = chips } : m)
+            .ToList();
+
+        return new CursorPage<GroupMessageDto>(withReactions, hasMore ? PageCursor.Encode(items[^1].CreatedAtUtc, items[^1].Id) : null);
     }
 }

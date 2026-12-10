@@ -37,6 +37,11 @@ public class GetMessagesWithQueryHandler(IApplicationDbContext db, ICurrentUser 
 
         var hasMore = rows.Count > request.PageSize;
         var items = hasMore ? rows.Take(request.PageSize).ToList() : rows;
-        return new CursorPage<MessageDto>(items, hasMore ? PageCursor.Encode(items[^1].CreatedAtUtc, items[^1].Id) : null);
+        var reactions = await MessageReactionProjection.SummariesAsync(db, items.Select(m => m.Id).ToList(), me, ct);
+        var withReactions = items
+            .Select(m => reactions.TryGetValue(m.Id, out var chips) ? m with { Reactions = chips } : m)
+            .ToList();
+
+        return new CursorPage<MessageDto>(withReactions, hasMore ? PageCursor.Encode(items[^1].CreatedAtUtc, items[^1].Id) : null);
     }
 }

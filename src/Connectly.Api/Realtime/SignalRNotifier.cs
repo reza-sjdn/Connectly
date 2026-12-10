@@ -1,4 +1,5 @@
 using Connectly.Application.Chat.Dtos;
+using Connectly.Application.Common.Dtos;
 using Connectly.Application.Common.Interfaces;
 using Connectly.Application.Groups.Models;
 using Connectly.Application.Notifications.Dtos;
@@ -23,6 +24,12 @@ public class SignalRNotifier(IHubContext<AppHub> hub, ILogger<SignalRNotifier> l
 
     public Task GroupMessageReceivedAsync(IEnumerable<Guid> userIds, GroupMessageDto message, CancellationToken ct = default)
         => SendAsync(userIds, "GroupMessageReceived", [message], ct);
+
+    public Task MessageReactionsChangedAsync(IEnumerable<Guid> userIds, ReactionsChangedDto change, CancellationToken ct = default)
+        => SendAsync(userIds, "MessageReactionsChanged", [change], ct);
+
+    public Task GroupMessageReactionsChangedAsync(IEnumerable<Guid> userIds, ReactionsChangedDto change, CancellationToken ct = default)
+        => SendAsync(userIds, "GroupMessageReactionsChanged", [change], ct);
 
     public Task PostStatsChangedAsync(Guid userId, Guid postId, int likesCount, int commentsCount, CancellationToken ct = default)
         => SendAsync([userId], "PostStatsChanged", [postId, likesCount, commentsCount], ct);

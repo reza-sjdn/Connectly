@@ -1,5 +1,11 @@
+using Connectly.Application.Common.Dtos;
+
 namespace Connectly.Application.Chat.Dtos;
 
 public record MessageDto(
     Guid Id, Guid ConversationId, Guid SenderId, Guid RecipientId,
-    string Content, DateTime CreatedAtUtc, DateTime? ReadAtUtc);
+    string Content, DateTime CreatedAtUtc, DateTime? ReadAtUtc)
+{
+    /// <summary>Reaction chips under the message. Empty for a brand-new message; filled when history is loaded.</summary>
+    public IReadOnlyList<ReactionSummaryDto> Reactions { get; init; } = [];
+}
