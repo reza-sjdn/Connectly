@@ -8,4 +8,7 @@ public record MessageDto(
 {
     /// <summary>Reaction chips under the message. Empty for a brand-new message; filled when history is loaded.</summary>
     public IReadOnlyList<ReactionSummaryDto> Reactions { get; init; } = [];
+
+    /// <summary>The file, photo or song of this message; null for a text message. Content is then the caption.</summary>
+    public AttachmentDto? Attachment { get; init; }
 }

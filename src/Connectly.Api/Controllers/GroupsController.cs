@@ -1,4 +1,6 @@
+using Connectly.Api.Services;
 using Connectly.Application.Common.Dtos;
+using Connectly.Application.Common.Helpers;
 using Connectly.Application.Groups.Commands.ChangeMemberRole;
 using Connectly.Application.Groups.Commands.CreateGroup;
 using Connectly.Application.Groups.Commands.JoinGroup;
@@ -6,6 +8,7 @@ using Connectly.Application.Groups.Commands.LeaveGroup;
 using Connectly.Application.Groups.Commands.RemoveGroupMessageReaction;
 using Connectly.Application.Groups.Commands.RemoveMember;
 using Connectly.Application.Groups.Commands.ReviewJoinRequest;
+using Connectly.Application.Groups.Commands.SendGroupAttachment;
 using Connectly.Application.Groups.Commands.SendGroupMessage;
 using Connectly.Application.Groups.Commands.SetGroupMessageReaction;
 using Connectly.Application.Groups.Commands.UpdateGroup;
@@ -13,6 +16,7 @@ using Connectly.Application.Groups.Enums;
 using Connectly.Application.Groups.Models;
 using Connectly.Application.Groups.Queries.GetGroup;
 using Connectly.Application.Groups.Queries.GetGroupMembers;
+using Connectly.Application.Groups.Queries.GetGroupMessageAttachment;
 using Connectly.Application.Groups.Queries.GetGroupMessageReactions;
 using Connectly.Application.Groups.Queries.GetGroupMessages;
 using Connectly.Application.Groups.Queries.GetGroupPosts;
@@ -113,6 +117,24 @@ public class GroupsController(ISender sender) : ControllerBase
     [HttpPost("{id:guid}/messages")]
     public async Task<ActionResult<GroupMessageDto>> SendMessage(Guid id, SendGroupMessageRequest body, CancellationToken ct)
         => Ok(await sender.Send(new SendGroupMessageCommand(id, body.Content), ct));
+
+    // multipart/form-data: "file" (required, max 50 MB) + optional "caption", "width"/"height" (images),
+    // "durationSeconds" (songs) and "asFile" (send a photo or song as a plain file). Active members only.
+    [HttpPost("{id:guid}/attachments")]
+    [RequestSizeLimit(ChatAttachmentFile.RequestLimitBytes)]
+    public async Task<ActionResult<GroupMessageDto>> SendAttachment(
+        Guid id, IFormFile file, [FromForm] string? caption, [FromForm] int? width, [FromForm] int? height,
+        [FromForm] int? durationSeconds, [FromForm] bool? asFile, CancellationToken ct)
+    {
+        var upload = new FileUpload(file.OpenReadStream(), file.FileName, file.ContentType, file.Length);
+        return Ok(await sender.Send(
+            new SendGroupAttachmentCommand(id, upload, caption, width, height, durationSeconds, asFile ?? false), ct));
+    }
+
+    // Active members of that group only. ?download=true forces "Save as" (Content-Disposition: attachment).
+    [HttpGet("{id:guid}/messages/{messageId:guid}/attachment")]
+    public async Task<IActionResult> MessageAttachment(Guid id, Guid messageId, [FromQuery] bool download = false, CancellationToken ct = default)
+        => AttachmentResponse.Create(Response, await sender.Send(new GetGroupMessageAttachmentQuery(id, messageId), ct), download);
 
     // ---- reactions on a group chat message (members only) ----
     [HttpPut("{id:guid}/messages/{messageId:guid}/reaction")]

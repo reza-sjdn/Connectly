@@ -62,6 +62,76 @@ export async function api(path, { method = 'GET', body, auth = true, retry = tru
   return data;
 }
 
+// Authorized download of a file as a Blob (chat attachments are private: <img src> / <a href> cannot send the JWT).
+// onProgress(0..1) is called while the bytes arrive; pass an AbortSignal to cancel.
+export async function apiBlob(path, { onProgress, signal, retry = true } = {}) {
+  const session = tokenStore.get();
+  const headers = {};
+  if (session?.accessToken) headers.Authorization = `Bearer ${session.accessToken}`;
+
+  const res = await fetch(`${API_URL}${path}`, { headers, signal });
+
+  if (res.status === 401 && retry && session?.refreshToken) {
+    try { await refreshSession(); } catch { throw new ApiError(401, { detail: 'Session expired' }); }
+    return apiBlob(path, { onProgress, signal, retry: false });
+  }
+  if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null));
+
+  const total = Number(res.headers.get('Content-Length')) || 0;
+  const type = res.headers.get('Content-Type') || 'application/octet-stream';
+  if (!res.body || !onProgress || !total) {
+    const blob = await res.blob();
+    onProgress?.(1);
+    return blob;
+  }
+
+  const reader = res.body.getReader();
+  const chunks = [];
+  let received = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    received += value.length;
+    onProgress(Math.min(1, received / total));
+  }
+  return new Blob(chunks, { type });
+}
+
+// Multipart upload with progress (fetch cannot report upload progress, XMLHttpRequest can).
+export async function apiUpload(path, formData, { onProgress, signal, retry = true } = {}) {
+  const token = await getAccessToken();
+
+  const result = await new Promise((resolve, reject) => {
+    const abort = () => reject(new DOMException('Aborted', 'AbortError'));
+    if (signal?.aborted) { abort(); return; }
+
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${API_URL}${path}`);
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.(e.loaded / e.total); };
+    xhr.onload = () => {
+      let data = null;
+      try { data = JSON.parse(xhr.responseText); } catch { /* empty body */ }
+      resolve({ status: xhr.status, data });
+    };
+    xhr.onerror = () => reject(new ApiError(0, { detail: 'Network error. Check your connection and try again.' }));
+    xhr.onabort = abort;
+    signal?.addEventListener('abort', () => xhr.abort(), { once: true });
+    xhr.send(formData);
+  });
+
+  if (result.status === 401 && retry && tokenStore.get()?.refreshToken) {
+    try { await refreshSession(); } catch { throw new ApiError(401, { detail: 'Session expired' }); }
+    return apiUpload(path, formData, { onProgress, signal, retry: false });
+  }
+  if (result.status < 200 || result.status >= 300) {
+    const problem = result.data ?? (result.status === 413 ? { detail: 'The file is too large (50 MB max).' } : null);
+    throw new ApiError(result.status, problem);
+  }
+  return result.data;
+}
+
 export const mediaUrl = (relative) => (relative ? `${API_URL}${relative}` : null);
 
 // Used by SignalR (accessTokenFactory): returns a valid access token, refreshing it first if it is about to expire.

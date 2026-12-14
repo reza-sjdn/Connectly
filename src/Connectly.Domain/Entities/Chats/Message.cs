@@ -1,4 +1,5 @@
 using Connectly.Domain.Common;
+using Connectly.Domain.Entities.Chats.Enums;
 
 namespace Connectly.Domain.Entities.Chats;
 
@@ -7,6 +8,19 @@ public class Message : MiddleBaseEntity
     public Guid ConversationId { get; set; }
     public Conversation Conversation { get; set; } = null!;
     public Guid SenderId { get; set; }
+
+    /// <summary>The text, or the caption when the message carries an attachment (may then be empty).</summary>
     public string Content { get; set; } = string.Empty;
     public DateTime? ReadAtUtc { get; set; }   // set when the recipient opens the conversation
+
+    // ---- attachment (all null for a text message) ----
+    public MessageKind Kind { get; set; } = MessageKind.Text;
+    /// <summary>Key of the file in private storage (never a public URL). Downloads go through an authorized endpoint.</summary>
+    public string? AttachmentKey { get; set; }
+    public string? AttachmentFileName { get; set; }
+    public string? AttachmentContentType { get; set; }
+    public long? AttachmentSize { get; set; }
+    public int? AttachmentWidth { get; set; }            // images
+    public int? AttachmentHeight { get; set; }           // images
+    public int? AttachmentDurationSeconds { get; set; }  // audio
 }

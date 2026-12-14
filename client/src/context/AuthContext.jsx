@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api, tokenStore } from '../api/client.js';
+import { clearAttachmentCache } from '../utils/attachments.js';
 
 const AuthContext = createContext(null);
 
@@ -43,6 +44,7 @@ export function AuthProvider({ children }) {
       }
     } catch { /* best effort */ }
     tokenStore.clear();
+    clearAttachmentCache();   // downloaded chat photos must not outlive the session
     setUser(null);
   }, []);
 

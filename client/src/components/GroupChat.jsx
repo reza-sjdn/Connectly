@@ -2,11 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useAttachmentFlow } from '../hooks/useAttachmentFlow.js';
 import { useHubEvent } from '../realtime/RealtimeContext.jsx';
 import { insertAtCaret } from '../utils/emoji.js';
 import { applyReactionsChange, withReactions } from '../utils/reactions.js';
 import { timeAgo } from '../utils/time.js';
+import AttachButton from './AttachButton.jsx';
+import AttachmentDialog from './AttachmentDialog.jsx';
 import EmojiPicker from './EmojiPicker.jsx';
+import PendingUploads from './PendingUploads.jsx';
 import ReactableBubble from './ReactableBubble.jsx';
 
 export default function GroupChat({ groupId }) {
@@ -37,6 +41,18 @@ export default function GroupChat({ groupId }) {
     stick.current = true;
     setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
   };
+
+  // Files, photos and songs: pick / drop / paste -> dialog -> upload with progress
+  const files = useAttachmentFlow({
+    endpoint: `/api/groups/${groupId}/attachments`,
+    pathFor: (m) => `/api/groups/${groupId}/messages/${m.id}/attachment`,
+    onSent: add,
+    onQueued: () => { stick.current = true; },
+  });
+
+  useEffect(() => {
+    if (stick.current) bottomRef.current?.scrollIntoView({ block: 'end' });
+  }, [files.pending]);
 
   useHubEvent('GroupMessageReceived', (m) => { if (m.groupId === groupId) add(m); });
 
@@ -81,7 +97,7 @@ export default function GroupChat({ groupId }) {
 
   return (
     <div className="card chat-pane">
-      <div className="thread" style={{ height: 480 }}>
+      <div className={`thread ${files.dragging ? 'drop-active' : ''}`} style={{ height: 480 }} {...files.dropProps}>
         <div className="thread-body">
           {cursor && <button className="link small" onClick={loadOlder}>Load older messages</button>}
           {messages.length === 0 && <p className="muted small center">No messages yet. Say hi to the group 👋</p>}
@@ -103,14 +119,19 @@ export default function GroupChat({ groupId }) {
               </div>
             );
           })}
+          <PendingUploads items={files.pending} onCancel={files.cancel} onRetry={files.retry} onDismiss={files.dismiss} />
           <div ref={bottomRef} />
         </div>
         {error && <div className="error">{error}</div>}
+        {files.notice && <div className="error">{files.notice} <button type="button" className="link small" onClick={files.clearNotice}>OK</button></div>}
         <form className="thread-form" onSubmit={send}>
+          <AttachButton onFiles={files.openDraft} />
           <EmojiPicker onPick={insertEmoji} />
-          <input ref={inputRef} value={text} maxLength={2000} placeholder="Message the group" onChange={(e) => setText(e.target.value)} />
+          <input ref={inputRef} value={text} maxLength={2000} placeholder="Message the group" onChange={(e) => setText(e.target.value)} onPaste={files.onPaste} />
           <button className="btn-primary" disabled={!text.trim()}>Send</button>
         </form>
+
+        {files.draft && <AttachmentDialog files={files.draft} onSend={files.sendDraft} onClose={files.closeDraft} />}
       </div>
     </div>
   );

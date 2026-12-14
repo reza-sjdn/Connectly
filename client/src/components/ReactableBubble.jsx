@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client.js';
 import { isEmojiOnly } from '../utils/emoji.js';
 import { REACTIONS, mineOf, reactionOf } from '../utils/reactions.js';
+import AttachmentBubble from './AttachmentBubble.jsx';
 import ReactionDetails from './ReactionDetails.jsx';
 
 /**
  * A chat bubble that can be reacted to. Used by private chat and group chat.
  *
  * props
- *   message      the message (needs id, content, reactions)
+ *   message      the message (needs id, content, reactions; attachment when it carries a photo, song or file)
  *   mine         true when the signed-in user sent it
  *   title        optional tooltip (e.g. the full date)
  *   reactionsUrl base URL of the message on the API:
@@ -64,7 +65,9 @@ export default function ReactableBubble({ message, mine, title, reactionsUrl, on
   return (
     <>
       <div className="bubble-line" ref={lineRef}>
-        <div className={`bubble ${isEmojiOnly(message.content) ? 'emoji-only' : ''}`} title={title}>{message.content}</div>
+        {message.attachment
+          ? <AttachmentBubble message={message} path={`${reactionsUrl}/attachment`} title={title} />
+          : <div className={`bubble ${isEmojiOnly(message.content) ? 'emoji-only' : ''}`} title={title}>{message.content}</div>}
 
         <button type="button" className={`react-btn ${pickerOpen ? 'open' : ''}`} aria-label="React to message" onClick={togglePicker}>☺</button>
 

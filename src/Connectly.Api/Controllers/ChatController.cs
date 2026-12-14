@@ -1,13 +1,17 @@
 using Connectly.Application.Chat.Commands.MarkConversationRead;
 using Connectly.Application.Chat.Commands.RemoveMessageReaction;
+using Connectly.Application.Chat.Commands.SendAttachment;
 using Connectly.Application.Chat.Commands.SendMessage;
 using Connectly.Application.Chat.Commands.SetMessageReaction;
 using Connectly.Application.Chat.Dtos;
 using Connectly.Application.Chat.Queries.GetConversations;
+using Connectly.Application.Chat.Queries.GetMessageAttachment;
 using Connectly.Application.Chat.Queries.GetMessageReactions;
 using Connectly.Application.Chat.Queries.GetMessagesWith;
 using Connectly.Application.Chat.Queries.GetUnreadMessageCount;
+using Connectly.Api.Services;
 using Connectly.Application.Common.Dtos;
+using Connectly.Application.Common.Helpers;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -38,6 +42,24 @@ public class ChatController(ISender sender) : ControllerBase
     [HttpPost("with/{userId:guid}/messages")]
     public async Task<ActionResult<MessageDto>> Send(Guid userId, SendMessageRequest body, CancellationToken ct)
         => Ok(await sender.Send(new SendMessageCommand(userId, body.Content), ct));
+
+    // multipart/form-data: "file" (required, max 50 MB) + optional "caption", "width"/"height" (images),
+    // "durationSeconds" (songs) and "asFile" (send a photo or song as a plain file)
+    [HttpPost("with/{userId:guid}/attachments")]
+    [RequestSizeLimit(ChatAttachmentFile.RequestLimitBytes)]
+    public async Task<ActionResult<MessageDto>> SendAttachment(
+        Guid userId, IFormFile file, [FromForm] string? caption, [FromForm] int? width, [FromForm] int? height,
+        [FromForm] int? durationSeconds, [FromForm] bool? asFile, CancellationToken ct)
+    {
+        var upload = new FileUpload(file.OpenReadStream(), file.FileName, file.ContentType, file.Length);
+        return Ok(await sender.Send(
+            new SendAttachmentCommand(userId, upload, caption, width, height, durationSeconds, asFile ?? false), ct));
+    }
+
+    // Participants only. ?download=true forces "Save as" (Content-Disposition: attachment).
+    [HttpGet("messages/{messageId:guid}/attachment")]
+    public async Task<IActionResult> Attachment(Guid messageId, [FromQuery] bool download = false, CancellationToken ct = default)
+        => AttachmentResponse.Create(Response, await sender.Send(new GetMessageAttachmentQuery(messageId), ct), download);
 
     // ---- reactions on a private message (participants only) ----
     [HttpPut("messages/{messageId:guid}/reaction")]

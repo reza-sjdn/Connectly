@@ -32,7 +32,12 @@ public class GetMessagesWithQueryHandler(IApplicationDbContext db, ICurrentUser 
             .OrderByDescending(m => m.CreatedAtUtc).ThenByDescending(m => m.Id)
             .Take(request.PageSize + 1)
             .Select(m => new MessageDto(m.Id, m.ConversationId, m.SenderId,
-                m.SenderId == me ? other : me, m.Content, m.CreatedAtUtc, m.ReadAtUtc))
+                m.SenderId == me ? other : me, m.Content, m.CreatedAtUtc, m.ReadAtUtc)
+            {
+                Attachment = ChatAttachmentMapping.ToDto(m.AttachmentKey, m.Kind, m.AttachmentFileName,
+                    m.AttachmentContentType, m.AttachmentSize, m.AttachmentWidth, m.AttachmentHeight,
+                    m.AttachmentDurationSeconds)
+            })
             .ToListAsync(ct);
 
         var hasMore = rows.Count > request.PageSize;

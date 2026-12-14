@@ -26,7 +26,12 @@ public class GetGroupMessagesQueryHandler(IApplicationDbContext db, ICurrentUser
             .Take(request.PageSize + 1)
             .Select(m => new GroupMessageDto(m.Id, m.GroupId,
                 new AuthorDto(m.Sender.Id, m.Sender.FirstName, m.Sender.LastName, m.Sender.AvatarUrl),
-                m.Content, m.CreatedAtUtc))
+                m.Content, m.CreatedAtUtc)
+            {
+                Attachment = ChatAttachmentMapping.ToDto(m.AttachmentKey, m.Kind, m.AttachmentFileName,
+                    m.AttachmentContentType, m.AttachmentSize, m.AttachmentWidth, m.AttachmentHeight,
+                    m.AttachmentDurationSeconds)
+            })
             .ToListAsync(ct);
 
         var hasMore = rows.Count > request.PageSize;

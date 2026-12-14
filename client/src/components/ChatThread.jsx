@@ -2,12 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useAttachmentFlow } from '../hooks/useAttachmentFlow.js';
 import { useHubEvent, useRealtime } from '../realtime/RealtimeContext.jsx';
 import { insertAtCaret } from '../utils/emoji.js';
 import { applyReactionsChange, withReactions } from '../utils/reactions.js';
 import { timeAgo } from '../utils/time.js';
 import Avatar from './Avatar.jsx';
+import AttachButton from './AttachButton.jsx';
+import AttachmentDialog from './AttachmentDialog.jsx';
 import EmojiPicker from './EmojiPicker.jsx';
+import PendingUploads from './PendingUploads.jsx';
 import ReactableBubble from './ReactableBubble.jsx';
 
 const TYPING_THROTTLE_MS = 2000;
@@ -67,6 +71,18 @@ export default function ChatThread({ otherId, onActivity }) {
     stickToBottom.current = true;
     setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
   }, []);
+
+  // Files, photos and songs: pick / drop / paste -> dialog -> upload with progress
+  const files = useAttachmentFlow({
+    endpoint: `/api/chat/with/${otherId}/attachments`,
+    pathFor: (m) => `/api/chat/messages/${m.id}/attachment`,
+    onSent: (m) => { addMessage(m); onActivity?.(); },
+    onQueued: () => { stickToBottom.current = true; },
+  });
+
+  useEffect(() => {
+    if (stickToBottom.current) bottomRef.current?.scrollIntoView({ block: 'end' });
+  }, [files.pending]);
 
   async function loadOlder() {
     const page = await api(`/api/chat/with/${otherId}/messages?pageSize=30&cursor=${encodeURIComponent(cursor)}`);
@@ -164,7 +180,7 @@ export default function ChatThread({ otherId, onActivity }) {
   const isOnline = online.has(otherId);
 
   return (
-    <div className="thread">
+    <div className={`thread ${files.dragging ? 'drop-active' : ''}`} {...files.dropProps}>
       <header className="thread-head">
         <Link to={`/profile/${other.id}`} className="user-link">
           <Avatar url={other.avatarUrl} name={name} online={isOnline} />
@@ -195,16 +211,21 @@ export default function ChatThread({ otherId, onActivity }) {
             </div>
           );
         })}
+        <PendingUploads items={files.pending} onCancel={files.cancel} onRetry={files.retry} onDismiss={files.dismiss} />
         {peerTyping && <div className="bubble-row theirs"><div className="bubble typing"><span /><span /><span /></div></div>}
         <div ref={bottomRef} />
       </div>
 
       {error && <div className="error">{error}</div>}
+      {files.notice && <div className="error">{files.notice} <button type="button" className="link small" onClick={files.clearNotice}>OK</button></div>}
       <form className="thread-form" onSubmit={send}>
+        <AttachButton onFiles={files.openDraft} />
         <EmojiPicker onPick={insertEmoji} />
-        <input ref={inputRef} value={text} maxLength={2000} placeholder="Aa" onChange={(e) => onType(e.target.value)} onBlur={stopTyping} />
+        <input ref={inputRef} value={text} maxLength={2000} placeholder="Aa" onChange={(e) => onType(e.target.value)} onBlur={stopTyping} onPaste={files.onPaste} />
         <button className="btn-primary" disabled={!text.trim()}>Send</button>
       </form>
+
+      {files.draft && <AttachmentDialog files={files.draft} onSend={files.sendDraft} onClose={files.closeDraft} />}
     </div>
   );
 }

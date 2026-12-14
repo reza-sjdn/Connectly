@@ -1,6 +1,7 @@
 using Connectly.Application.Chat.Dtos;
 using Connectly.Application.Common.Dtos;
 using Connectly.Application.Common.Exceptions;
+using Connectly.Application.Common.Helpers;
 using Connectly.Application.Common.Interfaces;
 using FluentValidation;
 using MediatR;
@@ -26,6 +27,10 @@ public class GetConversationsQueryHandler(IApplicationDbContext db, ICurrentUser
                 c.LastMessageAtUtc,
                 Last = db.Messages.Where(m => m.ConversationId == c.Id)
                     .OrderByDescending(m => m.CreatedAtUtc).Select(m => m.Content).FirstOrDefault(),
+                LastKind = db.Messages.Where(m => m.ConversationId == c.Id)
+                    .OrderByDescending(m => m.CreatedAtUtc).Select(m => m.Kind).FirstOrDefault(),
+                LastFileName = db.Messages.Where(m => m.ConversationId == c.Id)
+                    .OrderByDescending(m => m.CreatedAtUtc).Select(m => m.AttachmentFileName).FirstOrDefault(),
                 Unread = db.Messages.Count(m => m.ConversationId == c.Id && m.SenderId != me && m.ReadAtUtc == null)
             })
             .ToListAsync(ct);
@@ -40,7 +45,8 @@ public class GetConversationsQueryHandler(IApplicationDbContext db, ICurrentUser
             .Select(r =>
             {
                 var p = profiles[r.OtherId];
-                var preview = r.Last is { Length: > 80 } ? r.Last[..80] + "…" : r.Last;
+                var text = ChatAttachmentMapping.Preview(r.LastKind, r.LastFileName, r.Last);   // "📷 Photo", "🎵 song.mp3", "📎 report.pdf"
+                var preview = text is { Length: > 80 } ? text[..80] + "…" : text;
                 return new ConversationDto(r.Id, new AuthorDto(p.Id, p.FirstName, p.LastName, p.AvatarUrl),
                     preview, r.LastMessageAtUtc, r.Unread);
             })
