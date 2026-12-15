@@ -36,7 +36,7 @@ public class GetMessagesWithQueryHandler(IApplicationDbContext db, ICurrentUser 
             {
                 Attachment = ChatAttachmentMapping.ToDto(m.AttachmentKey, m.Kind, m.AttachmentFileName,
                     m.AttachmentContentType, m.AttachmentSize, m.AttachmentWidth, m.AttachmentHeight,
-                    m.AttachmentDurationSeconds)
+                    m.AttachmentDurationSeconds, m.AttachmentWaveform)
             })
             .ToListAsync(ct);
 

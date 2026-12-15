@@ -23,4 +23,6 @@ public class Message : MiddleBaseEntity
     public int? AttachmentWidth { get; set; }            // images
     public int? AttachmentHeight { get; set; }           // images
     public int? AttachmentDurationSeconds { get; set; }  // audio
+    /// <summary>Voice messages: loudness bars for the bubble, base64 of up to 128 bytes (0-255 each). Null otherwise.</summary>
+    public string? AttachmentWaveform { get; set; }
 }

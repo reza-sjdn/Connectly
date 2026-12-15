@@ -41,3 +41,13 @@ export function ProgressRing({ progress = 0, size = 48 }) {
     </svg>
   );
 }
+
+export const MicIcon = ({ size = 22 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" {...base} aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0" /><path d="M12 18v3" /></svg>
+);
+export const TrashIcon = ({ size = 22 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" {...base} aria-hidden="true"><path d="M4 7h16" /><path d="M10 11v6M14 11v6" /><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" /><path d="M9 7V4h6v3" /></svg>
+);
+export const SendIcon = ({ size = 22 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.4 20.4l17.45-7.48a1 1 0 0 0 0-1.84L3.4 3.6a1 1 0 0 0-1.39.91L2 9.12c0 .5.37.93.87.99L17 12 2.87 13.88c-.5.07-.87.5-.87 1l.01 4.61c0 .71.73 1.2 1.39.91z" /></svg>
+);

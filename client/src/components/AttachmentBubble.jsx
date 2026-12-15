@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { apiBlob } from '../api/client.js';
 import { useDownload } from '../hooks/useDownload.js';
 import {
   baseName, fileExtension, formatBytes, formatDuration, loadImage, markSaved, saveBlob,
 } from '../utils/attachments.js';
+import { barsFor, primedVoice } from '../utils/voice.js';
 import {
   CloseIcon, DownloadIcon, FileIcon, PauseIcon, PlayIcon, ProgressRing, RetryIcon, VideoIcon,
 } from './Icons.jsx';
@@ -220,6 +221,191 @@ function AudioAttachment({ message, a, path, title }) {
   );
 }
 
+/* ---------------- voice message ---------------- */
+const SPEEDS = [1, 1.5, 2];
+
+/** The bars of a voice message. ratio (0..1) is how much has been played; onSeek(ratio) makes it clickable / draggable. */
+export function VoiceWave({ bars, ratio = 0, onSeek }) {
+  function seek(e) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width > 0) onSeek(Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)));
+  }
+  return (
+    <div className={`voice-wave ${onSeek ? '' : 'static'}`}
+         onPointerDown={onSeek ? (e) => { e.currentTarget.setPointerCapture?.(e.pointerId); seek(e); } : undefined}
+         onPointerMove={onSeek ? (e) => { if (e.buttons === 1) seek(e); } : undefined}>
+      {bars.map((v, i) => (
+        <span key={i} className={(i + 0.5) / bars.length <= ratio ? 'on' : ''} style={{ height: `${14 + v * 86}%` }} />
+      ))}
+    </div>
+  );
+}
+
+function VoiceAttachment({ message, a, path, title }) {
+  const [src, setSrc] = useState(null);
+  const [ready, setReady] = useState(false);      // metadata known (and, for recorder files, the length measured)
+  const [loading, setLoading] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [current, setCurrent] = useState(0);
+  const [duration, setDuration] = useState(a.durationSeconds ?? 0);
+  const [rate, setRate] = useState(1);
+  const [error, setError] = useState('');
+
+  const audioRef = useRef(null);
+  const blobRef = useRef(null);
+  const ctrlRef = useRef(null);
+  const wantPlay = useRef(false);
+  const mounted = useRef(true);
+  const dl = useDownload({ path, fileName: a.fileName, id: message.id });
+  const bars = useMemo(() => barsFor(a.waveform, message.id), [a.waveform, message.id]);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; ctrlRef.current?.abort(); };
+  }, []);
+
+  // The sender's own message is still in memory: no download needed.
+  useEffect(() => {
+    const blob = primedVoice(path);
+    if (blob) { blobRef.current = blob; setSrc(URL.createObjectURL(blob)); }
+  }, [path]);
+
+  useEffect(() => {
+    if (!src) return undefined;
+    return () => {
+      if (activeAudio && activeAudio.src === src) { activeAudio.pause(); activeAudio = null; }
+      URL.revokeObjectURL(src);
+    };
+  }, [src]);
+
+  function play(el) {
+    if (!el) return;
+    if (activeAudio && activeAudio !== el) activeAudio.pause();
+    activeAudio = el;
+    el.playbackRate = rate;
+    el.play().catch(() => setError('Your browser cannot play this recording. You can still save it.'));
+  }
+
+  useEffect(() => {
+    if (ready && wantPlay.current) { wantPlay.current = false; play(audioRef.current); }
+  }, [ready]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Smooth progress while playing (the audio element's own timeupdate only fires a few times a second).
+  useEffect(() => {
+    if (!playing) return undefined;
+    let raf;
+    const tick = () => { if (audioRef.current) setCurrent(audioRef.current.currentTime); raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [playing]);
+
+  async function load() {
+    const ctrl = new AbortController();
+    ctrlRef.current = ctrl;
+    setLoading(true);
+    setProgress(0);
+    setError('');
+    try {
+      const blob = await apiBlob(path, { signal: ctrl.signal, onProgress: (p) => mounted.current && setProgress(p) });
+      if (!mounted.current) return;
+      blobRef.current = blob;
+      wantPlay.current = true;
+      setSrc(URL.createObjectURL(blob));
+    } catch (e) {
+      if (mounted.current && e.name !== 'AbortError') setError(e.message || 'Could not load the voice message.');
+    } finally {
+      if (mounted.current) setLoading(false);
+    }
+  }
+
+  // Chrome's recordings (WebM) have no length in their header, so the browser reports Infinity and cannot seek.
+  // Jumping to the far end makes it measure the file; then we go back to the start. Our stored length is used for display anyway.
+  function onMetadata(e) {
+    const el = e.target;
+    if (el.duration === Infinity) {
+      const fallback = setTimeout(() => setReady(true), 1500);
+      const back = () => {
+        el.removeEventListener('timeupdate', back);
+        clearTimeout(fallback);
+        el.currentTime = 0;
+        if (Number.isFinite(el.duration) && el.duration > 0) setDuration(el.duration);
+        setReady(true);
+      };
+      el.addEventListener('timeupdate', back);
+      el.currentTime = 1e101;
+    } else {
+      if (Number.isFinite(el.duration) && el.duration > 0) setDuration(el.duration);
+      setReady(true);
+    }
+  }
+
+  function toggle() {
+    if (loading) { ctrlRef.current?.abort(); return; }
+    if (!src) { load(); return; }
+    if (!ready) { wantPlay.current = true; return; }
+    const el = audioRef.current;
+    if (!el) return;
+    if (el.paused) play(el); else el.pause();
+  }
+
+  function seekTo(r) {
+    const el = audioRef.current;
+    if (!el || !ready || !duration) return;
+    const t = r * duration;
+    el.currentTime = t;
+    setCurrent(t);
+  }
+
+  function nextSpeed() {
+    const next = SPEEDS[(SPEEDS.indexOf(rate) + 1) % SPEEDS.length];
+    setRate(next);
+    if (audioRef.current) audioRef.current.playbackRate = next;
+  }
+
+  function save() {
+    if (blobRef.current) { saveBlob(blobRef.current, a.fileName); markSaved(message.id); }
+    else if (dl.status === 'loading') dl.cancel();
+    else dl.start();
+  }
+
+  const ratio = duration > 0 ? Math.min(1, current / duration) : 0;
+  const started = playing || current > 0;
+  const time = loading
+    ? `${formatBytes(a.sizeBytes * progress)} / ${formatBytes(a.sizeBytes)}`
+    : started ? formatDuration(current) : formatDuration(duration);
+
+  return (
+    <div className="bubble attach attach-voice-bubble" title={title}>
+      <div className="voice">
+        <RoundButton status={loading ? 'loading' : 'idle'} progress={progress}
+                     idle={playing ? <PauseIcon /> : <PlayIcon />} onClick={toggle}
+                     label={loading ? 'Cancel' : playing ? 'Pause' : 'Play'} />
+        <div className="voice-main">
+          <VoiceWave bars={bars} ratio={ratio} onSeek={ready ? seekTo : undefined} />
+          <div className="voice-info">
+            <span>{time}</span>
+            {src && <button type="button" className="voice-speed" onClick={nextSpeed} aria-label="Playback speed" title="Playback speed">{rate}×</button>}
+          </div>
+        </div>
+        <button type="button" className="attach-save" onClick={save}
+                aria-label={dl.status === 'loading' ? 'Cancel' : 'Save to Downloads'}
+                title={dl.status === 'loading' ? 'Cancel' : 'Save to Downloads'}>
+          {dl.status === 'loading' ? <><ProgressRing progress={dl.progress} size={32} /><CloseIcon size={14} /></> : <DownloadIcon size={18} />}
+        </button>
+      </div>
+      {(error || dl.status === 'error') && <div className="attach-error">{error || dl.error}</div>}
+      {src && (
+        <audio ref={audioRef} src={src} preload="metadata"
+               onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
+               onEnded={() => { setPlaying(false); setCurrent(0); }}
+               onLoadedMetadata={onMetadata}
+               onError={() => setError('Your browser cannot play this recording. You can still save it.')} />
+      )}
+    </div>
+  );
+}
+
 /* ---------------- video ---------------- */
 const AUTO_LOAD_BYTES = 5 * 1024 * 1024;   // small clips load by themselves so the first frame is the preview
 
@@ -310,6 +496,7 @@ export default function AttachmentBubble({ message, path, title }) {
   const a = message.attachment;
   if (a.kind === 'Image') return <ImageAttachment message={message} a={a} path={path} title={title} />;
   if (a.kind === 'Video') return <VideoAttachment message={message} a={a} path={path} title={title} />;
+  if (a.kind === 'Voice') return <VoiceAttachment message={message} a={a} path={path} title={title} />;
   if (a.kind === 'Audio') return <AudioAttachment message={message} a={a} path={path} title={title} />;
   return <FileAttachment message={message} a={a} path={path} title={title} />;
 }

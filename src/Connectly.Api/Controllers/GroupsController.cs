@@ -124,11 +124,13 @@ public class GroupsController(ISender sender) : ControllerBase
     [RequestSizeLimit(ChatAttachmentFile.RequestLimitBytes)]
     public async Task<ActionResult<GroupMessageDto>> SendAttachment(
         Guid id, IFormFile file, [FromForm] string? caption, [FromForm] int? width, [FromForm] int? height,
-        [FromForm] int? durationSeconds, [FromForm] bool? asFile, CancellationToken ct)
+        [FromForm] int? durationSeconds, [FromForm] bool? asFile,
+        [FromForm] bool? asVoice, [FromForm] string? waveform, CancellationToken ct)
     {
         var upload = new FileUpload(file.OpenReadStream(), file.FileName, file.ContentType, file.Length);
         return Ok(await sender.Send(
-            new SendGroupAttachmentCommand(id, upload, caption, width, height, durationSeconds, asFile ?? false), ct));
+            new SendGroupAttachmentCommand(id, upload, caption, width, height, durationSeconds, asFile ?? false,
+                asVoice ?? false, waveform), ct));
     }
 
     // Active members of that group only. ?download=true forces "Save as" (Content-Disposition: attachment).

@@ -1,4 +1,5 @@
 import { apiBlob } from '../api/client.js';
+import { clearVoiceCache } from './voice.js';
 
 export const MAX_FILE_BYTES = 50 * 1024 * 1024;   // keep in sync with ChatAttachmentFile.MaxBytes on the server
 export const MAX_FILES_PER_SEND = 10;
@@ -112,6 +113,7 @@ export function primeImage(path, objectUrl) {
 export function clearAttachmentCache() {
   imageCache.forEach((p) => p.then((url) => URL.revokeObjectURL(url)).catch(() => {}));
   imageCache.clear();
+  clearVoiceCache();
   try { localStorage.removeItem(DOWNLOADED_KEY); } catch { /* ignore */ }
 }
 

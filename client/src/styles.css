@@ -311,3 +311,31 @@ label select { margin-top:4px; }
 .attach-video-chip { position:absolute; left:8px; bottom:8px; padding:2px 8px; border-radius:10px; background:rgba(0,0,0,.55); color:#fff; font-size:12px; }
 .attach-video-save { position:absolute; top:8px; right:8px; z-index:2; display:grid; place-items:center; width:32px; height:32px; padding:0; border:0; border-radius:50%; background:rgba(0,0,0,.55); color:#fff; cursor:pointer; }
 .attach-video-save .progress-ring { position:absolute; inset:0; animation:ring-spin 1.1s linear infinite; pointer-events:none; }
+
+/* ---- voice messages ---- */
+.voice-mic, .voice-cancel, .voice-send { display:inline-flex; align-items:center; justify-content:center; width:38px; height:38px; padding:0; border:0; border-radius:50%; cursor:pointer; flex:none; align-self:center; }
+.voice-mic { background:none; color:var(--muted); }
+.voice-mic:hover { background:var(--bg); color:var(--blue); }
+.voice-mic:disabled { opacity:.5; cursor:default; }
+.voice-recording { flex:1; min-width:0; display:flex; align-items:center; gap:10px; }
+.voice-cancel { background:none; color:#c0392b; }
+.voice-cancel:hover { background:rgba(192,57,43,.1); }
+.voice-send { background:var(--blue); color:#fff; }
+.voice-send:hover { filter:brightness(1.08); }
+.voice-rec-dot { flex:none; width:10px; height:10px; border-radius:50%; background:#e0245e; animation:blink 1.2s infinite; }
+.voice-rec-time { flex:none; min-width:40px; font-weight:600; font-variant-numeric:tabular-nums; }
+.voice-live { flex:1; min-width:0; height:32px; display:flex; align-items:center; justify-content:flex-end; gap:2px; overflow:hidden; }
+.voice-live span { flex:none; width:3px; border-radius:2px; background:var(--blue); transition:height .08s; }
+
+.bubble.attach-voice-bubble { padding:8px 12px 8px 8px; white-space:normal; }
+.voice { display:flex; align-items:center; gap:10px; width:min(300px, 66vw); }
+.voice-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; text-align:left; }
+.voice-wave { height:28px; display:flex; align-items:center; gap:2px; cursor:pointer; touch-action:none; user-select:none; }
+.voice-wave.static { cursor:default; }
+.voice-wave span { flex:1; min-width:2px; max-width:5px; border-radius:2px; background:currentColor; opacity:.3; }
+.voice-wave span.on { opacity:1; background:var(--blue); }
+.bubble-row.mine .voice-wave span.on { background:#fff; }
+.voice-info { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; font-variant-numeric:tabular-nums; }
+.voice-info > span { opacity:.8; }
+.voice-speed { padding:1px 7px; border:0; border-radius:10px; background:rgba(128,128,128,.2); color:inherit; font-size:11px; font-weight:700; cursor:pointer; }
+.voice-speed:hover { background:rgba(128,128,128,.35); }

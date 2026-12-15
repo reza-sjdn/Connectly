@@ -10,7 +10,7 @@ namespace Connectly.Application.Common.Helpers;
 /// <summary>What was stored for an attachment (the values that go onto the message row).</summary>
 public sealed record StoredAttachment(
     MessageKind Kind, string Key, string FileName, string ContentType, long Size,
-    int? Width, int? Height, int? DurationSeconds);
+    int? Width, int? Height, int? DurationSeconds, string? Waveform = null);
 
 /// <summary>Shared by the private-chat and group-chat "send attachment" commands.</summary>
 public interface IAttachmentCommand
@@ -22,6 +22,10 @@ public interface IAttachmentCommand
     int? DurationSeconds { get; }
     /// <summary>Send an image or a song as a plain file (no preview / no player), like "Send as file" in Telegram.</summary>
     bool AsFile { get; }
+    /// <summary>A voice message recorded in the browser (needs DurationSeconds; may carry a Waveform).</summary>
+    bool AsVoice { get; }
+    /// <summary>Voice messages only: base64 of up to 128 loudness bytes (0-255), drawn as the bars of the bubble.</summary>
+    string? Waveform { get; }
 }
 
 public static class ChatAttachmentFile
@@ -30,6 +34,8 @@ public static class ChatAttachmentFile
     /// <summary>Request-size limit for the upload endpoints: the file plus a little room for the multipart envelope.</summary>
     public const long RequestLimitBytes = MaxBytes + 1024 * 1024;
     public const int MaxFileNameLength = 255;
+    public const int MaxVoiceSeconds = 3600;
+    public const int MaxWaveformBytes = 128;
 
     /// <summary>
     /// Decides what the file really is from its first bytes (and, for MP4-style audio containers, the extension).
@@ -69,6 +75,25 @@ public static class ChatAttachmentFile
         if (h.Length >= 4 && h[0] == 0x1A && h[1] == 0x45 && h[2] == 0xDF && h[3] == 0xA3) return (MessageKind.Video, "video/webm");   // WebM / Matroska
 
         return (MessageKind.File, "application/octet-stream");
+    }
+
+    /// <summary>
+    /// A browser recording is audio-only WebM (Chrome, Edge), Ogg Opus (Firefox) or MP4/AAC (Safari). WebM and MP4 share
+    /// their container with video, so <see cref="Classify"/> calls them video; for a voice message they are audio.
+    /// Returns null when the bytes are not a recognised audio recording (an image, an .exe, ... can never become a voice message).
+    /// </summary>
+    public static (string ContentType, string Extension)? ClassifyVoice(ReadOnlySpan<byte> h, string fileName)
+    {
+        var (kind, contentType) = Classify(h, fileName);
+        return (kind, contentType) switch
+        {
+            (MessageKind.Video, "video/webm") => ("audio/webm", ".webm"),
+            (MessageKind.Video, "video/mp4") or (MessageKind.Audio, "audio/mp4") => ("audio/mp4", ".m4a"),
+            (MessageKind.Audio, "audio/ogg") => ("audio/ogg", ".ogg"),
+            (MessageKind.Audio, "audio/mpeg") => ("audio/mpeg", ".mp3"),
+            (MessageKind.Audio, "audio/wav") => ("audio/wav", ".wav"),
+            _ => null
+        };
     }
 
     /// <summary>
@@ -115,7 +140,18 @@ public static class ChatAttachmentFile
         else throw new InvalidOperationException("Upload stream must be seekable.");
 
         var (kind, contentType) = Classify(header.AsSpan(0, read), fileName);
-        if (command.AsFile) (kind, contentType) = (MessageKind.File, "application/octet-stream");
+        string? waveform = null;
+
+        if (command.AsVoice)
+        {
+            // Checked before anything is written to disk.
+            var voice = ClassifyVoice(header.AsSpan(0, read), fileName)
+                ?? throw new ValidationException([new ValidationFailure("File", "This is not a valid voice recording.")]);
+            (kind, contentType) = (MessageKind.Voice, voice.ContentType);
+            fileName = $"voice-{DateTime.UtcNow:yyyyMMdd-HHmmss}{voice.Extension}";   // the name is ours, the extension matches the bytes
+            waveform = string.IsNullOrWhiteSpace(command.Waveform) ? null : command.Waveform.Trim();
+        }
+        else if (command.AsFile) (kind, contentType) = (MessageKind.File, "application/octet-stream");
 
         var key = await storage.SavePrivateAsync(file.Content, folder, ct);
 
@@ -124,7 +160,8 @@ public static class ChatAttachmentFile
         return new StoredAttachment(kind, key, fileName, contentType, file.Length,
             hasSize ? command.Width : null,
             hasSize ? command.Height : null,
-            kind is MessageKind.Audio or MessageKind.Video ? command.DurationSeconds : null);
+            kind is MessageKind.Audio or MessageKind.Video or MessageKind.Voice ? command.DurationSeconds : null,
+            waveform);
     }
 
     private static bool Ascii(ReadOnlySpan<byte> h, int offset, string text)
@@ -148,5 +185,21 @@ public abstract class AttachmentCommandValidator<T> : AbstractValidator<T> where
         RuleFor(x => x.Width).InclusiveBetween(1, 20000).When(x => x.Width.HasValue);
         RuleFor(x => x.Height).InclusiveBetween(1, 20000).When(x => x.Height.HasValue);
         RuleFor(x => x.DurationSeconds).InclusiveBetween(0, 86400).When(x => x.DurationSeconds.HasValue);
+
+        // Voice messages: the browser measures the length (a live MediaRecorder file has no reliable duration in its header).
+        RuleFor(x => x.DurationSeconds)
+            .NotNull().WithMessage("A voice message needs its length.")
+            .InclusiveBetween(1, ChatAttachmentFile.MaxVoiceSeconds).WithMessage("A voice message must be between 1 second and 1 hour long.")
+            .When(x => x.AsVoice);
+        RuleFor(x => x.Waveform)
+            .Must(BeValidWaveform).WithMessage("The waveform is not valid.")
+            .When(x => !string.IsNullOrEmpty(x.Waveform));
+    }
+
+    private static bool BeValidWaveform(string? value)
+    {
+        if (string.IsNullOrEmpty(value) || value.Length > 4 * ((ChatAttachmentFile.MaxWaveformBytes + 2) / 3)) return false;
+        Span<byte> buffer = stackalloc byte[ChatAttachmentFile.MaxWaveformBytes + 3];
+        return Convert.TryFromBase64String(value, buffer, out var written) && written >= 1 && written <= ChatAttachmentFile.MaxWaveformBytes;
     }
 }

@@ -14,6 +14,7 @@ public class MessageConfiguration : IEntityTypeConfiguration<Message>
         b.Property(x => x.AttachmentKey).HasMaxLength(260);
         b.Property(x => x.AttachmentFileName).HasMaxLength(255);
         b.Property(x => x.AttachmentContentType).HasMaxLength(100);
+        b.Property(x => x.AttachmentWaveform).HasMaxLength(200);
         b.HasIndex(x => new { x.ConversationId, x.CreatedAtUtc });
 
         b.HasOne(x => x.Conversation).WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Cascade);

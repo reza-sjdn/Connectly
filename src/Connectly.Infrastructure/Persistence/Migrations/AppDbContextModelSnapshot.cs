@@ -79,6 +79,10 @@ namespace Connectly.Infrastructure.Persistence.Migrations
                     b.Property<long?>("AttachmentSize")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("AttachmentWaveform")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<int?>("AttachmentWidth")
                         .HasColumnType("int");
 
@@ -215,6 +219,10 @@ namespace Connectly.Infrastructure.Persistence.Migrations
 
                     b.Property<long?>("AttachmentSize")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("AttachmentWaveform")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<int?>("AttachmentWidth")
                         .HasColumnType("int");

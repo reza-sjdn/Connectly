@@ -8,7 +8,7 @@ namespace Connectly.Application.Common.Dtos;
 /// </summary>
 public record AttachmentDto(
     MessageKind Kind, string FileName, string ContentType, long SizeBytes,
-    int? Width, int? Height, int? DurationSeconds);
+    int? Width, int? Height, int? DurationSeconds, string? Waveform = null);
 
 /// <summary>A file read from private storage, ready to be streamed to the client.</summary>
 public sealed record AttachmentContent(Stream Content, string ContentType, string FileName, MessageKind Kind);

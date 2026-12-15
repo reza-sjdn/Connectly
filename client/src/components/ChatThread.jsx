@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useAttachmentFlow } from '../hooks/useAttachmentFlow.js';
+import { useVoiceRecorder } from '../hooks/useVoiceRecorder.js';
 import { useHubEvent, useRealtime } from '../realtime/RealtimeContext.jsx';
 import { insertAtCaret } from '../utils/emoji.js';
 import { applyReactionsChange, withReactions } from '../utils/reactions.js';
@@ -13,6 +14,7 @@ import AttachmentDialog from './AttachmentDialog.jsx';
 import EmojiPicker from './EmojiPicker.jsx';
 import PendingUploads from './PendingUploads.jsx';
 import ReactableBubble from './ReactableBubble.jsx';
+import { VoiceMicButton, VoiceRecordingBar } from './VoiceRecorder.jsx';
 
 const TYPING_THROTTLE_MS = 2000;
 const TYPING_IDLE_MS = 3000;
@@ -83,6 +85,9 @@ export default function ChatThread({ otherId, onActivity }) {
   useEffect(() => {
     if (stickToBottom.current) bottomRef.current?.scrollIntoView({ block: 'end' });
   }, [files.pending]);
+
+  // Voice messages: mic -> record -> send. The finished recording goes through the same upload queue as files.
+  const voice = useVoiceRecorder({ onRecorded: files.sendVoice, onError: setError });
 
   async function loadOlder() {
     const page = await api(`/api/chat/with/${otherId}/messages?pageSize=30&cursor=${encodeURIComponent(cursor)}`);
@@ -219,10 +224,16 @@ export default function ChatThread({ otherId, onActivity }) {
       {error && <div className="error">{error}</div>}
       {files.notice && <div className="error">{files.notice} <button type="button" className="link small" onClick={files.clearNotice}>OK</button></div>}
       <form className="thread-form" onSubmit={send}>
-        <AttachButton onFiles={files.openDraft} />
-        <EmojiPicker onPick={insertEmoji} />
-        <input ref={inputRef} value={text} maxLength={2000} placeholder="Aa" onChange={(e) => onType(e.target.value)} onBlur={stopTyping} onPaste={files.onPaste} />
-        <button className="btn-primary" disabled={!text.trim()}>Send</button>
+        {voice.status === 'recording' ? <VoiceRecordingBar recorder={voice} /> : (
+          <>
+            <AttachButton onFiles={files.openDraft} />
+            <EmojiPicker onPick={insertEmoji} />
+            <input ref={inputRef} value={text} maxLength={2000} placeholder="Aa" onChange={(e) => onType(e.target.value)} onBlur={stopTyping} onPaste={files.onPaste} />
+            {text.trim() || !voice.supported
+              ? <button className="btn-primary" disabled={!text.trim()}>Send</button>
+              : <VoiceMicButton recorder={voice} />}
+          </>
+        )}
       </form>
 
       {files.draft && <AttachmentDialog files={files.draft} onSend={files.sendDraft} onClose={files.closeDraft} />}

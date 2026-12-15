@@ -44,16 +44,19 @@ public class ChatController(ISender sender) : ControllerBase
         => Ok(await sender.Send(new SendMessageCommand(userId, body.Content), ct));
 
     // multipart/form-data: "file" (required, max 50 MB) + optional "caption", "width"/"height" (images),
-    // "durationSeconds" (songs) and "asFile" (send a photo or song as a plain file)
+    // "durationSeconds" (songs, voice) and "asFile" (send a photo or song as a plain file);
+    // a voice message sends "asVoice"=true, "durationSeconds" and an optional "waveform" (base64, up to 128 bytes)
     [HttpPost("with/{userId:guid}/attachments")]
     [RequestSizeLimit(ChatAttachmentFile.RequestLimitBytes)]
     public async Task<ActionResult<MessageDto>> SendAttachment(
         Guid userId, IFormFile file, [FromForm] string? caption, [FromForm] int? width, [FromForm] int? height,
-        [FromForm] int? durationSeconds, [FromForm] bool? asFile, CancellationToken ct)
+        [FromForm] int? durationSeconds, [FromForm] bool? asFile,
+        [FromForm] bool? asVoice, [FromForm] string? waveform, CancellationToken ct)
     {
         var upload = new FileUpload(file.OpenReadStream(), file.FileName, file.ContentType, file.Length);
         return Ok(await sender.Send(
-            new SendAttachmentCommand(userId, upload, caption, width, height, durationSeconds, asFile ?? false), ct));
+            new SendAttachmentCommand(userId, upload, caption, width, height, durationSeconds, asFile ?? false,
+                asVoice ?? false, waveform), ct));
     }
 
     // Participants only. ?download=true forces "Save as" (Content-Disposition: attachment).

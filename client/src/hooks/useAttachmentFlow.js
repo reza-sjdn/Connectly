@@ -3,6 +3,7 @@ import { apiUpload } from '../api/client.js';
 import {
   MAX_FILES_PER_SEND, MAX_FILE_BYTES, formatBytes, guessKind, primeImage, readMediaMeta,
 } from '../utils/attachments.js';
+import { extensionForMime, primeVoice } from '../utils/voice.js';
 
 let seq = 0;
 
@@ -73,6 +74,10 @@ export function useAttachmentFlow({ endpoint, pathFor, onSent, onQueued }) {
       if (job.meta.height) form.append('height', String(job.meta.height));
       if (job.meta.durationSeconds !== undefined) form.append('durationSeconds', String(job.meta.durationSeconds));
       if (job.asFile) form.append('asFile', 'true');
+      if (job.voice) {
+        form.append('asVoice', 'true');
+        if (job.waveform) form.append('waveform', job.waveform);
+      }
 
       let last = 0;
       const message = await apiUpload(job.endpoint, form, {
@@ -85,6 +90,8 @@ export function useAttachmentFlow({ endpoint, pathFor, onSent, onQueued }) {
         if (message.attachment?.kind === 'Image') primeImage(job.pathFor(message), job.localUrl);
         else URL.revokeObjectURL(job.localUrl);
       }
+      // The sender's own voice message plays straight from memory (no download of what was just uploaded).
+      if (job.voice && message.attachment?.kind === 'Voice') primeVoice(job.pathFor(message), job.file);
       jobs.current.delete(id);
       if (mounted.current) {
         setPending((list) => list.filter((p) => p.id !== id));
@@ -135,6 +142,24 @@ export function useAttachmentFlow({ endpoint, pathFor, onSent, onQueued }) {
     });
   }, [enqueue]);
 
+  // A finished recording from useVoiceRecorder: no dialog, it goes out at once (still queued behind earlier uploads, so order is kept).
+  const sendVoice = useCallback(({ blob, durationSeconds, waveform, mimeType }) => {
+    const cfg = live.current;
+    cfg.onQueued?.();
+    const id = `upload-${++seq}`;
+    const file = new File([blob], `voice${extensionForMime(mimeType)}`, { type: mimeType });
+    jobs.current.set(id, {
+      id, file, kind: 'Voice', voice: true, waveform, caption: '', localUrl: null, cancelled: false,
+      meta: { durationSeconds },                      // measured while recording: the file itself has no reliable length
+      endpoint: cfg.endpoint, pathFor: cfg.pathFor, onSent: cfg.onSent,
+    });
+    setPending((list) => [...list, {
+      id, kind: 'Voice', fileName: file.name, size: file.size, caption: '', durationSeconds, waveform,
+      localUrl: null, progress: 0, status: 'queued', error: '',
+    }]);
+    enqueue(id);
+  }, [enqueue]);
+
   const cancel = useCallback((id) => {
     const job = jobs.current.get(id);
     if (!job) return;
@@ -176,7 +201,7 @@ export function useAttachmentFlow({ endpoint, pathFor, onSent, onQueued }) {
 
   return {
     draft, pending, notice, dragging, dropProps, onPaste,
-    openDraft, closeDraft, sendDraft, cancel, retry,
+    openDraft, closeDraft, sendDraft, sendVoice, cancel, retry,
     dismiss: discard,
     clearNotice: () => setNotice(''),
   };

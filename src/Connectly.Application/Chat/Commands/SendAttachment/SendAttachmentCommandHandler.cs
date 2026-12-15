@@ -3,6 +3,7 @@ using Connectly.Application.Common.Exceptions;
 using Connectly.Application.Common.Helpers;
 using Connectly.Application.Common.Interfaces;
 using Connectly.Domain.Entities.Chats;
+using Connectly.Domain.Entities.Chats.Enums;
 using Connectly.Domain.Entities.UserProfiles;
 using FluentValidation;
 using FluentValidation.Results;
@@ -45,7 +46,7 @@ public class SendAttachmentCommandHandler(
             {
                 ConversationId = conversation.Id,
                 SenderId = me,
-                Content = (request.Caption ?? string.Empty).Trim(),
+                Content = stored.Kind == MessageKind.Voice ? string.Empty : (request.Caption ?? string.Empty).Trim(),   // voice messages have no caption
                 CreatedAtUtc = now,
                 Kind = stored.Kind,
                 AttachmentKey = stored.Key,
@@ -54,7 +55,8 @@ public class SendAttachmentCommandHandler(
                 AttachmentSize = stored.Size,
                 AttachmentWidth = stored.Width,
                 AttachmentHeight = stored.Height,
-                AttachmentDurationSeconds = stored.DurationSeconds
+                AttachmentDurationSeconds = stored.DurationSeconds,
+                AttachmentWaveform = stored.Waveform
             };
             db.Messages.Add(message);
             await db.SaveChangesAsync(ct);

@@ -20,7 +20,7 @@ public static class AttachmentResponse
         // Even if a file were ever opened directly, it could not run script.
         response.Headers["Content-Security-Policy"] = "default-src 'none'; sandbox";
 
-        var inline = !download && file.Kind is MessageKind.Image or MessageKind.Audio or MessageKind.Video;
+        var inline = !download && file.Kind is MessageKind.Image or MessageKind.Audio or MessageKind.Video or MessageKind.Voice;
         return new FileStreamResult(file.Content, file.ContentType)
         {
             EnableRangeProcessing = true,                       // audio seeking

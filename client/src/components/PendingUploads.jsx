@@ -1,5 +1,7 @@
-import { MusicIcon, VideoIcon } from './Icons.jsx';
-import { FileView, RoundButton, ratioOf } from './AttachmentBubble.jsx';
+import { MusicIcon, PlayIcon, VideoIcon } from './Icons.jsx';
+import { FileView, RoundButton, VoiceWave, ratioOf } from './AttachmentBubble.jsx';
+import { formatDuration } from '../utils/attachments.js';
+import { barsFor } from '../utils/voice.js';
 
 // The bubbles of files that are still being sent (or failed), shown at the end of the thread like Telegram does.
 export default function PendingUploads({ items, onCancel, onRetry, onDismiss }) {
@@ -13,7 +15,17 @@ export default function PendingUploads({ items, onCancel, onRetry, onDismiss }) 
 
         return (
           <div key={u.id} className="bubble-row mine pending">
-            {u.kind === 'Image' && u.localUrl ? (
+            {u.kind === 'Voice' ? (
+              <div className="bubble attach attach-voice-bubble">
+                <div className="voice">
+                  <RoundButton status={status} progress={u.progress} idle={<PlayIcon />} onClick={click} label={failed ? 'Retry' : 'Cancel'} />
+                  <div className="voice-main">
+                    <VoiceWave bars={barsFor(u.waveform, u.id)} ratio={0} />
+                    <div className="voice-info"><span>{note ?? formatDuration(u.durationSeconds)}</span></div>
+                  </div>
+                </div>
+              </div>
+            ) : u.kind === 'Image' && u.localUrl ? (
               <div className={`bubble attach-image ${u.caption ? 'has-caption' : ''}`}>
                 <div className="attach-image-box uploading" style={{ aspectRatio: ratioOf(u.width, u.height) }}>
                   <img src={u.localUrl} alt={u.fileName} draggable={false} />

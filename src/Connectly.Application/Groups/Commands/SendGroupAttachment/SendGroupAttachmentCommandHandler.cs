@@ -3,6 +3,7 @@ using Connectly.Application.Common.Exceptions;
 using Connectly.Application.Common.Helpers;
 using Connectly.Application.Common.Interfaces;
 using Connectly.Application.Groups.Models;
+using Connectly.Domain.Entities.Chats.Enums;
 using Connectly.Domain.Entities.Groups;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -26,7 +27,7 @@ public class SendGroupAttachmentCommandHandler(
             {
                 GroupId = request.GroupId,
                 SenderId = me,
-                Content = (request.Caption ?? string.Empty).Trim(),
+                Content = stored.Kind == MessageKind.Voice ? string.Empty : (request.Caption ?? string.Empty).Trim(),   // voice messages have no caption
                 Kind = stored.Kind,
                 AttachmentKey = stored.Key,
                 AttachmentFileName = stored.FileName,
@@ -34,7 +35,8 @@ public class SendGroupAttachmentCommandHandler(
                 AttachmentSize = stored.Size,
                 AttachmentWidth = stored.Width,
                 AttachmentHeight = stored.Height,
-                AttachmentDurationSeconds = stored.DurationSeconds
+                AttachmentDurationSeconds = stored.DurationSeconds,
+                AttachmentWaveform = stored.Waveform
             };
             db.GroupMessages.Add(message);
             await db.SaveChangesAsync(ct);
@@ -46,7 +48,7 @@ public class SendGroupAttachmentCommandHandler(
                 {
                     Attachment = ChatAttachmentMapping.ToDto(m.AttachmentKey, m.Kind, m.AttachmentFileName,
                         m.AttachmentContentType, m.AttachmentSize, m.AttachmentWidth, m.AttachmentHeight,
-                        m.AttachmentDurationSeconds)
+                        m.AttachmentDurationSeconds, m.AttachmentWaveform)
                 })
                 .FirstAsync(ct);
 
