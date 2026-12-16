@@ -84,6 +84,7 @@ export function RealtimeProvider({ children }) {
     });
 
     conn.on('MessagesRead', () => refreshUnread());
+    conn.on('MessageDeleted', () => refreshUnread());   // an unread message may have disappeared
 
     conn.onreconnected(() => {
       refreshUnread();

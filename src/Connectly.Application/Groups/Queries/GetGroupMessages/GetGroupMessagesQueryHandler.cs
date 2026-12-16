@@ -28,6 +28,7 @@ public class GetGroupMessagesQueryHandler(IApplicationDbContext db, ICurrentUser
                 new AuthorDto(m.Sender.Id, m.Sender.FirstName, m.Sender.LastName, m.Sender.AvatarUrl),
                 m.Content, m.CreatedAtUtc)
             {
+                EditedAtUtc = m.EditedAtUtc,
                 Attachment = ChatAttachmentMapping.ToDto(m.AttachmentKey, m.Kind, m.AttachmentFileName,
                     m.AttachmentContentType, m.AttachmentSize, m.AttachmentWidth, m.AttachmentHeight,
                     m.AttachmentDurationSeconds, m.AttachmentWaveform)

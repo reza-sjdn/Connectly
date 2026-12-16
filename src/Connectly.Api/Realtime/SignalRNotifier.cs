@@ -16,6 +16,18 @@ public class SignalRNotifier(IHubContext<AppHub> hub, ILogger<SignalRNotifier> l
     public Task MessageReceivedAsync(IEnumerable<Guid> userIds, MessageDto message, CancellationToken ct = default)
         => SendAsync(userIds, "MessageReceived", [message], ct);
 
+    public Task MessageEditedAsync(IEnumerable<Guid> userIds, MessageEditedDto change, CancellationToken ct = default)
+        => SendAsync(userIds, "MessageEdited", [change], ct);
+
+    public Task MessageDeletedAsync(IEnumerable<Guid> userIds, MessageDeletedDto change, CancellationToken ct = default)
+        => SendAsync(userIds, "MessageDeleted", [change], ct);
+
+    public Task GroupMessageEditedAsync(IEnumerable<Guid> userIds, GroupMessageEditedDto change, CancellationToken ct = default)
+        => SendAsync(userIds, "GroupMessageEdited", [change], ct);
+
+    public Task GroupMessageDeletedAsync(IEnumerable<Guid> userIds, GroupMessageDeletedDto change, CancellationToken ct = default)
+        => SendAsync(userIds, "GroupMessageDeleted", [change], ct);
+
     public Task MessagesReadAsync(Guid userId, Guid readerId, DateTime readAtUtc, CancellationToken ct = default)
         => SendAsync([userId], "MessagesRead", [readerId, readAtUtc], ct);
 

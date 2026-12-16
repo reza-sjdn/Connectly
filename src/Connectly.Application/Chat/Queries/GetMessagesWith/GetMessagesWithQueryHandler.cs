@@ -24,7 +24,9 @@ public class GetMessagesWithQueryHandler(IApplicationDbContext db, ICurrentUser 
             .FirstOrDefaultAsync(ct);
         if (conversationId is null) return new CursorPage<MessageDto>([], null);
 
-        var query = db.Messages.AsNoTracking().Where(m => m.ConversationId == conversationId);
+        var query = db.Messages.AsNoTracking()
+            .Where(m => m.ConversationId == conversationId
+                        && (m.SenderId == me ? !m.HiddenForSender : !m.HiddenForRecipient));   // "delete for me" hides it
         if (PageCursor.TryDecode(request.Cursor, out var at, out var id))
             query = query.Where(m => m.CreatedAtUtc < at || (m.CreatedAtUtc == at && m.Id.CompareTo(id) < 0));
 
@@ -34,6 +36,7 @@ public class GetMessagesWithQueryHandler(IApplicationDbContext db, ICurrentUser 
             .Select(m => new MessageDto(m.Id, m.ConversationId, m.SenderId,
                 m.SenderId == me ? other : me, m.Content, m.CreatedAtUtc, m.ReadAtUtc)
             {
+                EditedAtUtc = m.EditedAtUtc,
                 Attachment = ChatAttachmentMapping.ToDto(m.AttachmentKey, m.Kind, m.AttachmentFileName,
                     m.AttachmentContentType, m.AttachmentSize, m.AttachmentWidth, m.AttachmentHeight,
                     m.AttachmentDurationSeconds, m.AttachmentWaveform)

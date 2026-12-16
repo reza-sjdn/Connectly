@@ -22,6 +22,8 @@ export default function Messages() {
   useEffect(() => { loadConversations(); }, [loadConversations]);
   useHubEvent('MessageReceived', () => loadConversations());
   useHubEvent('MessagesRead', () => loadConversations());
+  useHubEvent('MessageEdited', () => loadConversations());    // the preview of the last message may have changed
+  useHubEvent('MessageDeleted', () => loadConversations());
 
   return (
     <div className="chat-layout">

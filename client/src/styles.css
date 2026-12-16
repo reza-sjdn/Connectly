@@ -339,3 +339,17 @@ label select { margin-top:4px; }
 .voice-info > span { opacity:.8; }
 .voice-speed { padding:1px 7px; border:0; border-radius:10px; background:rgba(128,128,128,.2); color:inherit; font-size:11px; font-weight:700; cursor:pointer; }
 .voice-speed:hover { background:rgba(128,128,128,.35); }
+
+/* ---- edit / delete messages ---- */
+.msg-menu { position:absolute; top:calc(100% + 2px); z-index:20; min-width:140px; display:flex; flex-direction:column; padding:4px; border-radius:10px; background:#fff; box-shadow:0 2px 12px rgba(0,0,0,.28); }
+.bubble-row.theirs .msg-menu { left:0; }
+.bubble-row.mine .msg-menu { right:0; }
+.msg-menu button { text-align:left; border:0; background:none; padding:8px 12px; border-radius:6px; font-size:15px; cursor:pointer; color:var(--text); }
+.msg-menu button:hover { background:var(--bg); }
+.msg-menu button.danger { color:#c0392b; }
+.edited-mark { font-size:11px; color:var(--muted); margin:1px 6px 0; }
+.edit-bar { display:flex; align-items:center; gap:10px; padding:8px 12px; border-top:1px solid var(--line); background:var(--bg); font-size:14px; }
+.edit-bar-title { color:var(--blue); font-weight:600; white-space:nowrap; }
+.edit-bar-text { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); }
+.edit-bar button { border:0; background:none; cursor:pointer; color:var(--muted); font-size:18px; line-height:1; }
+.btn-danger, .btn-primary.btn-danger { background:#c0392b; border-color:#c0392b; }

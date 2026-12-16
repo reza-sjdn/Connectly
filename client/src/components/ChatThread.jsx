@@ -6,11 +6,13 @@ import { useAttachmentFlow } from '../hooks/useAttachmentFlow.js';
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder.js';
 import { useHubEvent, useRealtime } from '../realtime/RealtimeContext.jsx';
 import { insertAtCaret } from '../utils/emoji.js';
+import { applyEdit, canEditMessage, errorText, messagePreview, removeMessage } from '../utils/messages.js';
 import { applyReactionsChange, withReactions } from '../utils/reactions.js';
 import { timeAgo } from '../utils/time.js';
 import Avatar from './Avatar.jsx';
 import AttachButton from './AttachButton.jsx';
 import AttachmentDialog from './AttachmentDialog.jsx';
+import DeleteMessageDialog from './DeleteMessageDialog.jsx';
 import EmojiPicker from './EmojiPicker.jsx';
 import PendingUploads from './PendingUploads.jsx';
 import ReactableBubble from './ReactableBubble.jsx';
@@ -31,6 +33,8 @@ export default function ChatThread({ otherId, onActivity }) {
   const [error, setError] = useState('');
   const [text, setText] = useState('');
   const [peerTyping, setPeerTyping] = useState(false);
+  const [editing, setEditing] = useState(null);    // the message being edited (Telegram-style "Editing message" bar)
+  const [deleting, setDeleting] = useState(null);  // the message waiting for delete confirmation
 
   const bottomRef = useRef(null);
   const inputRef = useRef(null);
@@ -119,6 +123,20 @@ export default function ChatThread({ otherId, onActivity }) {
     if (isTyping) expireTimer.current = setTimeout(() => setPeerTyping(false), TYPING_EXPIRE_MS);   // in case "stopped" is lost
   });
 
+  // The sender edited a message, or someone deleted one (for everyone, or "for me" in another tab of mine).
+  useHubEvent('MessageEdited', (change) => {
+    stickToBottom.current = false;
+    setMessages((prev) => applyEdit(prev, change));
+  });
+
+  useHubEvent('MessageDeleted', (change) => {
+    stickToBottom.current = false;
+    setMessages((prev) => removeMessage(prev, change.id));
+    if (editing?.id === change.id) cancelEdit();
+    if (deleting?.id === change.id) setDeleting(null);
+    onActivity?.();
+  });
+
   // Someone (me in another tab, or the other person) changed a reaction.
   // Do not auto-scroll: the reacted message is usually somewhere up in the history.
   useHubEvent('MessageReactionsChanged', (change) => {
@@ -142,6 +160,7 @@ export default function ChatThread({ otherId, onActivity }) {
 
   function onType(value) {
     setText(value);
+    if (editing) return;   // no typing indicator while editing an old message
     if (!value) { stopTyping(); return; }
     const now = Date.now();
     if (connection && now - lastTypingSent.current > TYPING_THROTTLE_MS) {
@@ -160,8 +179,55 @@ export default function ChatThread({ otherId, onActivity }) {
     requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(result.caret, result.caret); });
   }
 
+  // ---- edit + delete ----
+  function startEdit(m) {
+    setError('');
+    stopTyping();
+    setEditing(m);
+    setText(m.content);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }
+
+  function cancelEdit() {
+    setEditing(null);
+    setText('');
+  }
+
+  async function saveEdit() {
+    const content = text.trim();
+    if (!content && !editing.attachment) return;       // a text message cannot be emptied (delete it instead)
+    if (content === editing.content) { cancelEdit(); return; }
+    setError('');
+    try {
+      const change = await api(`/api/chat/messages/${editing.id}`, { method: 'PUT', body: { content } });
+      stickToBottom.current = false;
+      setMessages((prev) => applyEdit(prev, change));
+      cancelEdit();
+      onActivity?.();
+    } catch (err) { setError(errorText(err)); }
+  }
+
+  async function deleteMessage(forEveryone) {
+    await api(`/api/chat/messages/${deleting.id}?forEveryone=${forEveryone}`, { method: 'DELETE' });
+    stickToBottom.current = false;
+    setMessages((prev) => removeMessage(prev, deleting.id));
+    if (editing?.id === deleting.id) cancelEdit();
+    refreshUnread();
+    onActivity?.();
+  }
+
+  // Keyboard, like Telegram: Esc cancels editing, ArrowUp in an empty box edits my last message.
+  function onInputKeyDown(e) {
+    if (e.key === 'Escape' && editing) { e.preventDefault(); cancelEdit(); return; }
+    if (e.key === 'ArrowUp' && !editing && !text) {
+      const last = [...messages].reverse().find((m) => m.senderId === me.id && canEditMessage(m, true));
+      if (last) { e.preventDefault(); startEdit(last); }
+    }
+  }
+
   async function send(e) {
     e.preventDefault();
+    if (editing) { await saveEdit(); return; }
     const content = text.trim();
     if (!content) return;
     setText('');
@@ -209,6 +275,8 @@ export default function ChatThread({ otherId, onActivity }) {
                 title={new Date(/[zZ]$/.test(m.createdAtUtc) ? m.createdAtUtc : `${m.createdAtUtc}Z`).toLocaleString()}
                 reactionsUrl={`/api/chat/messages/${m.id}`}
                 onChange={updateReactions}
+                onEdit={canEditMessage(m, mine) ? startEdit : undefined}
+                onDelete={setDeleting}
               />
               {mine && i === lastMineIndex && (
                 <div className="muted small">{m.readAtUtc ? `Seen ${timeAgo(m.readAtUtc)}` : 'Sent'}</div>
@@ -223,18 +291,32 @@ export default function ChatThread({ otherId, onActivity }) {
 
       {error && <div className="error">{error}</div>}
       {files.notice && <div className="error">{files.notice} <button type="button" className="link small" onClick={files.clearNotice}>OK</button></div>}
+      {editing && (
+        <div className="edit-bar">
+          <span className="edit-bar-title">✎ Editing message</span>
+          <span className="edit-bar-text">{messagePreview(editing)}</span>
+          <button type="button" aria-label="Cancel editing" onClick={cancelEdit}>✕</button>
+        </div>
+      )}
       <form className="thread-form" onSubmit={send}>
         {voice.status === 'recording' ? <VoiceRecordingBar recorder={voice} /> : (
           <>
             <AttachButton onFiles={files.openDraft} />
             <EmojiPicker onPick={insertEmoji} />
-            <input ref={inputRef} value={text} maxLength={2000} placeholder="Aa" onChange={(e) => onType(e.target.value)} onBlur={stopTyping} onPaste={files.onPaste} />
-            {text.trim() || !voice.supported
+            <input ref={inputRef} value={text} maxLength={2000} placeholder="Aa" onChange={(e) => onType(e.target.value)} onBlur={stopTyping} onKeyDown={onInputKeyDown} onPaste={files.onPaste} />
+            {editing
+              ? <button className="btn-primary" disabled={!text.trim() && !editing.attachment}>Save</button>
+              : text.trim() || !voice.supported
               ? <button className="btn-primary" disabled={!text.trim()}>Send</button>
               : <VoiceMicButton recorder={voice} />}
           </>
         )}
       </form>
+
+      {deleting && (
+        <DeleteMessageDialog mine={deleting.senderId === me.id} otherName={other.firstName}
+                             onConfirm={deleteMessage} onClose={() => setDeleting(null)} />
+      )}
 
       {files.draft && <AttachmentDialog files={files.draft} onSend={files.sendDraft} onClose={files.closeDraft} />}
     </div>

@@ -6,22 +6,26 @@ import { useAttachmentFlow } from '../hooks/useAttachmentFlow.js';
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder.js';
 import { useHubEvent } from '../realtime/RealtimeContext.jsx';
 import { insertAtCaret } from '../utils/emoji.js';
+import { applyEdit, canEditMessage, errorText, messagePreview, removeMessage } from '../utils/messages.js';
 import { applyReactionsChange, withReactions } from '../utils/reactions.js';
 import { timeAgo } from '../utils/time.js';
 import AttachButton from './AttachButton.jsx';
 import AttachmentDialog from './AttachmentDialog.jsx';
+import DeleteMessageDialog from './DeleteMessageDialog.jsx';
 import EmojiPicker from './EmojiPicker.jsx';
 import PendingUploads from './PendingUploads.jsx';
 import ReactableBubble from './ReactableBubble.jsx';
 import { VoiceMicButton, VoiceRecordingBar } from './VoiceRecorder.jsx';
 
-export default function GroupChat({ groupId }) {
+export default function GroupChat({ groupId, isAdmin = false }) {
   const { user: me } = useAuth();
   const [messages, setMessages] = useState([]);   // oldest -> newest
   const [cursor, setCursor] = useState(null);
   const [loading, setLoading] = useState(true);
   const [text, setText] = useState('');
   const [error, setError] = useState('');
+  const [editing, setEditing] = useState(null);
+  const [deleting, setDeleting] = useState(null);
   const bottomRef = useRef(null);
   const inputRef = useRef(null);
   const stick = useRef(true);
@@ -61,6 +65,20 @@ export default function GroupChat({ groupId }) {
 
   useHubEvent('GroupMessageReceived', (m) => { if (m.groupId === groupId) add(m); });
 
+  // A member edited or deleted a message (admins can delete anyone's).
+  useHubEvent('GroupMessageEdited', (change) => {
+    stick.current = false;
+    setMessages((prev) => applyEdit(prev, change));
+  });
+
+  useHubEvent('GroupMessageDeleted', (change) => {
+    if (change.groupId !== groupId) return;
+    stick.current = false;
+    setMessages((prev) => removeMessage(prev, change.id));
+    if (editing?.id === change.id) cancelEdit();
+    if (deleting?.id === change.id) setDeleting(null);
+  });
+
   // A member changed a reaction. Message ids are unique, so events for other groups simply match nothing.
   // Do not auto-scroll: the reacted message is usually somewhere up in the history.
   useHubEvent('GroupMessageReactionsChanged', (change) => {
@@ -88,8 +106,49 @@ export default function GroupChat({ groupId }) {
     setCursor(page.nextCursor);
   }
 
+  function startEdit(m) {
+    setError('');
+    setEditing(m);
+    setText(m.content);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }
+
+  function cancelEdit() {
+    setEditing(null);
+    setText('');
+  }
+
+  async function saveEdit() {
+    const content = text.trim();
+    if (!content && !editing.attachment) return;
+    if (content === editing.content) { cancelEdit(); return; }
+    setError('');
+    try {
+      const change = await api(`/api/groups/${groupId}/messages/${editing.id}`, { method: 'PUT', body: { content } });
+      stick.current = false;
+      setMessages((prev) => applyEdit(prev, change));
+      cancelEdit();
+    } catch (err) { setError(errorText(err)); }
+  }
+
+  async function deleteMessage() {
+    await api(`/api/groups/${groupId}/messages/${deleting.id}`, { method: 'DELETE' });
+    stick.current = false;
+    setMessages((prev) => removeMessage(prev, deleting.id));
+    if (editing?.id === deleting.id) cancelEdit();
+  }
+
+  function onInputKeyDown(e) {
+    if (e.key === 'Escape' && editing) { e.preventDefault(); cancelEdit(); return; }
+    if (e.key === 'ArrowUp' && !editing && !text) {
+      const last = [...messages].reverse().find((m) => m.sender.id === me.id && canEditMessage(m, true));
+      if (last) { e.preventDefault(); startEdit(last); }
+    }
+  }
+
   async function send(e) {
     e.preventDefault();
+    if (editing) { await saveEdit(); return; }
     const content = text.trim();
     if (!content) return;
     setText('');
@@ -120,6 +179,8 @@ export default function GroupChat({ groupId }) {
                   mine={mine}
                   reactionsUrl={`/api/groups/${groupId}/messages/${m.id}`}
                   onChange={updateReactions}
+                  onEdit={canEditMessage(m, mine) ? startEdit : undefined}
+                  onDelete={mine || isAdmin ? setDeleting : undefined}
                 />
               </div>
             );
@@ -129,18 +190,29 @@ export default function GroupChat({ groupId }) {
         </div>
         {error && <div className="error">{error}</div>}
         {files.notice && <div className="error">{files.notice} <button type="button" className="link small" onClick={files.clearNotice}>OK</button></div>}
+        {editing && (
+          <div className="edit-bar">
+            <span className="edit-bar-title">✎ Editing message</span>
+            <span className="edit-bar-text">{messagePreview(editing)}</span>
+            <button type="button" aria-label="Cancel editing" onClick={cancelEdit}>✕</button>
+          </div>
+        )}
         <form className="thread-form" onSubmit={send}>
           {voice.status === 'recording' ? <VoiceRecordingBar recorder={voice} /> : (
             <>
               <AttachButton onFiles={files.openDraft} />
               <EmojiPicker onPick={insertEmoji} />
-              <input ref={inputRef} value={text} maxLength={2000} placeholder="Message the group" onChange={(e) => setText(e.target.value)} onPaste={files.onPaste} />
-              {text.trim() || !voice.supported
+              <input ref={inputRef} value={text} maxLength={2000} placeholder="Message the group" onChange={(e) => setText(e.target.value)} onKeyDown={onInputKeyDown} onPaste={files.onPaste} />
+              {editing
+                ? <button className="btn-primary" disabled={!text.trim() && !editing.attachment}>Save</button>
+                : text.trim() || !voice.supported
                 ? <button className="btn-primary" disabled={!text.trim()}>Send</button>
                 : <VoiceMicButton recorder={voice} />}
             </>
           )}
         </form>
+
+        {deleting && <DeleteMessageDialog group mine={deleting.sender.id === me.id} onConfirm={deleteMessage} onClose={() => setDeleting(null)} />}
 
         {files.draft && <AttachmentDialog files={files.draft} onSend={files.sendDraft} onClose={files.closeDraft} />}
       </div>

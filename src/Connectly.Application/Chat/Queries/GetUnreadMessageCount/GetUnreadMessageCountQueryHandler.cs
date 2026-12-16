@@ -11,7 +11,7 @@ public class GetUnreadMessageCountQueryHandler(IApplicationDbContext db, ICurren
     public Task<int> Handle(GetUnreadMessageCountQuery request, CancellationToken ct)
     {
         var me = currentUser.UserId ?? throw new AppUnauthorizedException();
-        return db.Messages.CountAsync(m => m.SenderId != me && m.ReadAtUtc == null
+        return db.Messages.CountAsync(m => m.SenderId != me && !m.HiddenForRecipient && m.ReadAtUtc == null
                                            && (m.Conversation.UserAId == me || m.Conversation.UserBId == me), ct);
     }
 }

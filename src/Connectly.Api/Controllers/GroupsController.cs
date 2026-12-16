@@ -5,6 +5,8 @@ using Connectly.Application.Groups.Commands.ChangeMemberRole;
 using Connectly.Application.Groups.Commands.CreateGroup;
 using Connectly.Application.Groups.Commands.JoinGroup;
 using Connectly.Application.Groups.Commands.LeaveGroup;
+using Connectly.Application.Groups.Commands.DeleteGroupMessage;
+using Connectly.Application.Groups.Commands.EditGroupMessage;
 using Connectly.Application.Groups.Commands.RemoveGroupMessageReaction;
 using Connectly.Application.Groups.Commands.RemoveMember;
 using Connectly.Application.Groups.Commands.ReviewJoinRequest;
@@ -33,6 +35,7 @@ namespace Connectly.Api.Controllers;
 public record UpdateGroupRequest(string Name, string? Description, GroupPrivacy Privacy);
 public record ChangeRoleRequest(GroupRole Role);
 public record SendGroupMessageRequest(string Content);
+public record EditGroupMessageRequest(string Content);
 
 [ApiController]
 [Authorize]
@@ -137,6 +140,20 @@ public class GroupsController(ISender sender) : ControllerBase
     [HttpGet("{id:guid}/messages/{messageId:guid}/attachment")]
     public async Task<IActionResult> MessageAttachment(Guid id, Guid messageId, [FromQuery] bool download = false, CancellationToken ct = default)
         => AttachmentResponse.Create(Response, await sender.Send(new GetGroupMessageAttachmentQuery(id, messageId), ct), download);
+
+    // Author only, within 48 hours (admins cannot rewrite other people's words).
+    [HttpPut("{id:guid}/messages/{messageId:guid}")]
+    public async Task<ActionResult<GroupMessageEditedDto>> EditMessage(
+        Guid id, Guid messageId, EditGroupMessageRequest body, CancellationToken ct)
+        => Ok(await sender.Send(new EditGroupMessageCommand(id, messageId, body.Content), ct));
+
+    // The author, or a group admin (moderation). Removes it for every member.
+    [HttpDelete("{id:guid}/messages/{messageId:guid}")]
+    public async Task<IActionResult> DeleteMessage(Guid id, Guid messageId, CancellationToken ct)
+    {
+        await sender.Send(new DeleteGroupMessageCommand(id, messageId), ct);
+        return NoContent();
+    }
 
     // ---- reactions on a group chat message (members only) ----
     [HttpPut("{id:guid}/messages/{messageId:guid}/reaction")]

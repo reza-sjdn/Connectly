@@ -11,6 +11,10 @@ public interface IRealtimeNotifier
 {
     Task NotificationReceivedAsync(Guid userId, NotificationDto notification, int unreadCount, CancellationToken ct = default);
     Task MessageReceivedAsync(IEnumerable<Guid> userIds, MessageDto message, CancellationToken ct = default);
+    Task MessageEditedAsync(IEnumerable<Guid> userIds, MessageEditedDto change, CancellationToken ct = default);
+    Task MessageDeletedAsync(IEnumerable<Guid> userIds, MessageDeletedDto change, CancellationToken ct = default);
+    Task GroupMessageEditedAsync(IEnumerable<Guid> userIds, GroupMessageEditedDto change, CancellationToken ct = default);
+    Task GroupMessageDeletedAsync(IEnumerable<Guid> userIds, GroupMessageDeletedDto change, CancellationToken ct = default);
     Task MessagesReadAsync(Guid userId, Guid readerId, DateTime readAtUtc, CancellationToken ct = default);
     Task CommentAddedAsync(Guid userId, Guid postId, CommentDto comment, CancellationToken ct = default);
     Task GroupMessageReceivedAsync(IEnumerable<Guid> userIds, GroupMessageDto message, CancellationToken ct = default);

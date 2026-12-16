@@ -13,6 +13,15 @@ public class Message : MiddleBaseEntity
     public string Content { get; set; } = string.Empty;
     public DateTime? ReadAtUtc { get; set; }   // set when the recipient opens the conversation
 
+    /// <summary>Set when the sender edits the text or caption. Null = never edited.</summary>
+    public DateTime? EditedAtUtc { get; set; }
+
+    /// <summary>"Delete for me": the sender no longer sees this message. The row stays for the other person.</summary>
+    public bool HiddenForSender { get; set; }
+
+    /// <summary>"Delete for me": the recipient no longer sees this message. The row stays for the sender.</summary>
+    public bool HiddenForRecipient { get; set; }
+
     // ---- attachment (all null for a text message) ----
     public MessageKind Kind { get; set; } = MessageKind.Text;
     /// <summary>Key of the file in private storage (never a public URL). Downloads go through an authorized endpoint.</summary>

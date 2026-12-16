@@ -1,3 +1,5 @@
+using Connectly.Application.Chat.Commands.DeleteMessage;
+using Connectly.Application.Chat.Commands.EditMessage;
 using Connectly.Application.Chat.Commands.MarkConversationRead;
 using Connectly.Application.Chat.Commands.RemoveMessageReaction;
 using Connectly.Application.Chat.Commands.SendAttachment;
@@ -19,6 +21,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Connectly.Api.Controllers;
 
 public record SendMessageRequest(string Content);
+public record EditMessageRequest(string Content);
 
 [ApiController]
 [Authorize]
@@ -63,6 +66,20 @@ public class ChatController(ISender sender) : ControllerBase
     [HttpGet("messages/{messageId:guid}/attachment")]
     public async Task<IActionResult> Attachment(Guid messageId, [FromQuery] bool download = false, CancellationToken ct = default)
         => AttachmentResponse.Create(Response, await sender.Send(new GetMessageAttachmentQuery(messageId), ct), download);
+
+    // Sender only, within 48 hours. Text messages keep some text; a photo/file/song caption may be cleared. Voice: not editable.
+    [HttpPut("messages/{messageId:guid}")]
+    public async Task<ActionResult<MessageEditedDto>> Edit(Guid messageId, EditMessageRequest body, CancellationToken ct)
+        => Ok(await sender.Send(new EditMessageCommand(messageId, body.Content), ct));
+
+    // forEveryone=false (default): "delete for me", hides it only for me (either participant).
+    // forEveryone=true: removes it for both people (sender only), including the stored file and reactions.
+    [HttpDelete("messages/{messageId:guid}")]
+    public async Task<IActionResult> Delete(Guid messageId, [FromQuery] bool forEveryone = false, CancellationToken ct = default)
+    {
+        await sender.Send(new DeleteMessageCommand(messageId, forEveryone), ct);
+        return NoContent();
+    }
 
     // ---- reactions on a private message (participants only) ----
     [HttpPut("messages/{messageId:guid}/reaction")]

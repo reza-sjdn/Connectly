@@ -97,6 +97,15 @@ namespace Connectly.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("EditedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("HiddenForRecipient")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("HiddenForSender")
+                        .HasColumnType("bit");
+
                     b.Property<int>("Kind")
                         .HasColumnType("int");
 
@@ -233,6 +242,9 @@ namespace Connectly.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(2000)");
 
                     b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("EditedAtUtc")
                         .HasColumnType("datetime2");
 
                     b.Property<Guid>("GroupId")

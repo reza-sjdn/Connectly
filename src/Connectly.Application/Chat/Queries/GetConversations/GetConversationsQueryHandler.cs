@@ -25,13 +25,13 @@ public class GetConversationsQueryHandler(IApplicationDbContext db, ICurrentUser
                 c.Id,
                 OtherId = c.UserAId == me ? c.UserBId : c.UserAId,
                 c.LastMessageAtUtc,
-                Last = db.Messages.Where(m => m.ConversationId == c.Id)
+                Last = db.Messages.Where(m => m.ConversationId == c.Id && (m.SenderId == me ? !m.HiddenForSender : !m.HiddenForRecipient))
                     .OrderByDescending(m => m.CreatedAtUtc).Select(m => m.Content).FirstOrDefault(),
-                LastKind = db.Messages.Where(m => m.ConversationId == c.Id)
+                LastKind = db.Messages.Where(m => m.ConversationId == c.Id && (m.SenderId == me ? !m.HiddenForSender : !m.HiddenForRecipient))
                     .OrderByDescending(m => m.CreatedAtUtc).Select(m => m.Kind).FirstOrDefault(),
-                LastFileName = db.Messages.Where(m => m.ConversationId == c.Id)
+                LastFileName = db.Messages.Where(m => m.ConversationId == c.Id && (m.SenderId == me ? !m.HiddenForSender : !m.HiddenForRecipient))
                     .OrderByDescending(m => m.CreatedAtUtc).Select(m => m.AttachmentFileName).FirstOrDefault(),
-                Unread = db.Messages.Count(m => m.ConversationId == c.Id && m.SenderId != me && m.ReadAtUtc == null)
+                Unread = db.Messages.Count(m => m.ConversationId == c.Id && m.SenderId != me && !m.HiddenForRecipient && m.ReadAtUtc == null)
             })
             .ToListAsync(ct);
 

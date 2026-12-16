@@ -16,8 +16,11 @@ import ReactionDetails from './ReactionDetails.jsx';
  *                  private chat: /api/chat/messages/{id}
  *                  group chat:   /api/groups/{groupId}/messages/{id}
  *   onChange     (messageId, reactions) => void   called with the server's updated chips
+ *   onEdit       (message) => void   omit when the user may not edit this message (hides "Edit")
+ *   onDelete     (message) => void   omit when the user may not delete this message (hides "Delete")
  */
-export default function ReactableBubble({ message, mine, title, reactionsUrl, onChange }) {
+export default function ReactableBubble({ message, mine, title, reactionsUrl, onChange, onEdit, onDelete }) {
+  const [menuOpen, setMenuOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerBelow, setPickerBelow] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -27,17 +30,24 @@ export default function ReactableBubble({ message, mine, title, reactionsUrl, on
   const reactions = message.reactions ?? [];
   const myReaction = mineOf(reactions);
 
-  // Close the picker when clicking/tapping anywhere else
+  const hasMenu = Boolean(onEdit || onDelete);
+
+  // Close the picker / menu when clicking/tapping anywhere else, or pressing Escape
   useEffect(() => {
-    if (!pickerOpen) return undefined;
-    const close = (e) => { if (!lineRef.current?.contains(e.target)) setPickerOpen(false); };
+    if (!pickerOpen && !menuOpen) return undefined;
+    const close = (e) => {
+      if (e.type === 'keydown') { if (e.key === 'Escape') { setPickerOpen(false); setMenuOpen(false); } return; }
+      if (!lineRef.current?.contains(e.target)) { setPickerOpen(false); setMenuOpen(false); }
+    };
+    document.addEventListener('keydown', close);
     document.addEventListener('mousedown', close);
     document.addEventListener('touchstart', close);
     return () => {
+      document.removeEventListener('keydown', close);
       document.removeEventListener('mousedown', close);
       document.removeEventListener('touchstart', close);
     };
-  }, [pickerOpen]);
+  }, [pickerOpen, menuOpen]);
 
   function togglePicker() {
     if (!pickerOpen) {
@@ -47,7 +57,20 @@ export default function ReactableBubble({ message, mine, title, reactionsUrl, on
       const spaceAbove = line && body ? line.getBoundingClientRect().top - body.getBoundingClientRect().top : 999;
       setPickerBelow(spaceAbove < 64);
     }
+    setMenuOpen(false);
     setPickerOpen((v) => !v);
+  }
+
+  function toggleMenu() {
+    setPickerOpen(false);
+    setMenuOpen((v) => !v);
+  }
+
+  // Right-click (desktop) opens the same menu as the "⋯" button, like Telegram.
+  function onContextMenu(e) {
+    if (!hasMenu) return;
+    e.preventDefault();
+    toggleMenu();
   }
 
   // Picking my current reaction again removes it (same as Messenger); picking another one switches.
@@ -64,12 +87,23 @@ export default function ReactableBubble({ message, mine, title, reactionsUrl, on
 
   return (
     <>
-      <div className="bubble-line" ref={lineRef}>
+      <div className="bubble-line" ref={lineRef} onContextMenu={onContextMenu}>
         {message.attachment
           ? <AttachmentBubble message={message} path={`${reactionsUrl}/attachment`} title={title} />
           : <div className={`bubble ${isEmojiOnly(message.content) ? 'emoji-only' : ''}`} title={title}>{message.content}</div>}
 
         <button type="button" className={`react-btn ${pickerOpen ? 'open' : ''}`} aria-label="React to message" onClick={togglePicker}>☺</button>
+
+        {hasMenu && (
+          <button type="button" className={`react-btn ${menuOpen ? 'open' : ''}`} aria-label="Message actions" aria-haspopup="menu" onClick={toggleMenu}>⋯</button>
+        )}
+
+        {menuOpen && (
+          <div className="msg-menu" role="menu">
+            {onEdit && <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onEdit(message); }}>✎ Edit</button>}
+            {onDelete && <button type="button" role="menuitem" className="danger" onClick={() => { setMenuOpen(false); onDelete(message); }}>🗑 Delete</button>}
+          </div>
+        )}
 
         {pickerOpen && (
           <div className={`reaction-picker ${pickerBelow ? 'below' : ''}`} role="menu">
@@ -82,6 +116,8 @@ export default function ReactableBubble({ message, mine, title, reactionsUrl, on
           </div>
         )}
       </div>
+
+      {message.editedAtUtc && <div className="edited-mark" title={`Edited ${new Date(/[zZ]$/.test(message.editedAtUtc) ? message.editedAtUtc : `${message.editedAtUtc}Z`).toLocaleString()}`}>edited</div>}
 
       {reactions.length > 0 && (
         <div className="reaction-chips">

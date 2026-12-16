@@ -96,7 +96,7 @@ export default function GroupPage() {
             <Feed key={id} url={`/api/groups/${id}/posts`} composer={isMember} groupId={id} emptyText="No posts in this group yet." />
           )}
           {tab === 'members' && <GroupMembers groupId={id} isAdmin={isAdmin} meId={me.id} onChanged={load} />}
-          {tab === 'chat' && isMember && <GroupChat groupId={id} />}
+          {tab === 'chat' && isMember && <GroupChat groupId={id} isAdmin={isAdmin} />}
           {tab === 'requests' && isAdmin && <GroupRequests groupId={id} onChanged={load} />}
           {tab === 'settings' && isAdmin && <GroupSettings group={group} onSaved={load} />}
         </>

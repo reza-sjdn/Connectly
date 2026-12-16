@@ -14,6 +14,9 @@ public class GroupMessage : MiddleBaseEntity
     /// <summary>The text, or the caption when the message carries an attachment (may then be empty).</summary>
     public string Content { get; set; } = string.Empty;
 
+    /// <summary>Set when the sender edits the text or caption. Null = never edited.</summary>
+    public DateTime? EditedAtUtc { get; set; }
+
     // ---- attachment (all null for a text message) ----
     public MessageKind Kind { get; set; } = MessageKind.Text;
     public string? AttachmentKey { get; set; }

@@ -13,7 +13,8 @@ public class SubUserIdProvider : IUserIdProvider
 
 /// <summary>
 /// One hub for everything. Server -> client events: NotificationReceived, MessageReceived, MessagesRead,
-/// CommentAdded, PostStatsChanged, PresenceChanged, Typing. Client -> server: Typing.
+/// CommentAdded, PostStatsChanged, PresenceChanged, Typing, MessageEdited, MessageDeleted, GroupMessageEdited,
+/// GroupMessageDeleted. Client -> server: Typing.
 /// </summary>
 [Authorize]
 public class AppHub(PresenceTracker presence, IApplicationDbContext db) : Hub
