@@ -6,7 +6,7 @@ import { useAttachmentFlow } from '../hooks/useAttachmentFlow.js';
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder.js';
 import { useHubEvent, useRealtime } from '../realtime/RealtimeContext.jsx';
 import { insertAtCaret } from '../utils/emoji.js';
-import { applyEdit, canEditMessage, errorText, messagePreview, removeMessage } from '../utils/messages.js';
+import { applyEdit, buildReplyTarget, canEditMessage, errorText, jumpToMessage, messagePreview, removeMessage } from '../utils/messages.js';
 import { applyReactionsChange, withReactions } from '../utils/reactions.js';
 import { timeAgo } from '../utils/time.js';
 import Avatar from './Avatar.jsx';
@@ -16,6 +16,7 @@ import DeleteMessageDialog from './DeleteMessageDialog.jsx';
 import EmojiPicker from './EmojiPicker.jsx';
 import PendingUploads from './PendingUploads.jsx';
 import ReactableBubble from './ReactableBubble.jsx';
+import { ReplyBar } from './ReplyQuote.jsx';
 import { VoiceMicButton, VoiceRecordingBar } from './VoiceRecorder.jsx';
 
 const TYPING_THROTTLE_MS = 2000;
@@ -35,6 +36,7 @@ export default function ChatThread({ otherId, onActivity }) {
   const [peerTyping, setPeerTyping] = useState(false);
   const [editing, setEditing] = useState(null);    // the message being edited (Telegram-style "Editing message" bar)
   const [deleting, setDeleting] = useState(null);  // the message waiting for delete confirmation
+  const [replyTo, setReplyTo] = useState(null);    // the quote of the message I am replying to (Telegram-style "Reply" bar)
 
   const bottomRef = useRef(null);
   const inputRef = useRef(null);
@@ -58,6 +60,7 @@ export default function ChatThread({ otherId, onActivity }) {
         ]);
         if (cancelled) return;
         setOther(profile);
+        setReplyTo(null);
         setMessages([...page.items].reverse());
         setCursor(page.nextCursor);
         trackPresence([otherId]);
@@ -83,7 +86,8 @@ export default function ChatThread({ otherId, onActivity }) {
     endpoint: `/api/chat/with/${otherId}/attachments`,
     pathFor: (m) => `/api/chat/messages/${m.id}/attachment`,
     onSent: (m) => { addMessage(m); onActivity?.(); },
-    onQueued: () => { stickToBottom.current = true; },
+    onQueued: () => { stickToBottom.current = true; setReplyTo(null); },
+    replyToId: replyTo?.id,
   });
 
   useEffect(() => {
@@ -93,11 +97,19 @@ export default function ChatThread({ otherId, onActivity }) {
   // Voice messages: mic -> record -> send. The finished recording goes through the same upload queue as files.
   const voice = useVoiceRecorder({ onRecorded: files.sendVoice, onError: setError });
 
-  async function loadOlder() {
-    const page = await api(`/api/chat/with/${otherId}/messages?pageSize=30&cursor=${encodeURIComponent(cursor)}`);
+  async function loadOlder(from = cursor) {
+    const page = await api(`/api/chat/with/${otherId}/messages?pageSize=30&cursor=${encodeURIComponent(from)}`);
     stickToBottom.current = false;
     setMessages((prev) => [...[...page.items].reverse(), ...prev]);
     setCursor(page.nextCursor);
+    return page;
+  }
+
+  // Click on the quote above a reply: scroll to the original (loading older messages if it is far back).
+  async function jumpToReply(id) {
+    try {
+      if (!(await jumpToMessage(id, cursor, loadOlder))) setError('That message is too far back to find.');
+    } catch (e) { setError(errorText(e)); }
   }
 
   // ---- live events ----
@@ -134,6 +146,7 @@ export default function ChatThread({ otherId, onActivity }) {
     setMessages((prev) => removeMessage(prev, change.id));
     if (editing?.id === change.id) cancelEdit();
     if (deleting?.id === change.id) setDeleting(null);
+    setReplyTo((r) => (r?.id === change.id ? null : r));   // cannot reply to a message that is gone
     onActivity?.();
   });
 
@@ -179,10 +192,19 @@ export default function ChatThread({ otherId, onActivity }) {
     requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(result.caret, result.caret); });
   }
 
+  // ---- reply ----
+  function startReply(m) {
+    setError('');
+    if (editing) cancelEdit();
+    setReplyTo(buildReplyTarget(m, m.senderId, m.senderId === me.id ? 'You' : `${other.firstName} ${other.lastName}`));
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }
+
   // ---- edit + delete ----
   function startEdit(m) {
     setError('');
     stopTyping();
+    setReplyTo(null);
     setEditing(m);
     setText(m.content);
     requestAnimationFrame(() => inputRef.current?.focus());
@@ -212,6 +234,7 @@ export default function ChatThread({ otherId, onActivity }) {
     stickToBottom.current = false;
     setMessages((prev) => removeMessage(prev, deleting.id));
     if (editing?.id === deleting.id) cancelEdit();
+    setReplyTo((r) => (r?.id === deleting.id ? null : r));
     refreshUnread();
     onActivity?.();
   }
@@ -219,6 +242,7 @@ export default function ChatThread({ otherId, onActivity }) {
   // Keyboard, like Telegram: Esc cancels editing, ArrowUp in an empty box edits my last message.
   function onInputKeyDown(e) {
     if (e.key === 'Escape' && editing) { e.preventDefault(); cancelEdit(); return; }
+    if (e.key === 'Escape' && replyTo) { e.preventDefault(); setReplyTo(null); return; }
     if (e.key === 'ArrowUp' && !editing && !text) {
       const last = [...messages].reverse().find((m) => m.senderId === me.id && canEditMessage(m, true));
       if (last) { e.preventDefault(); startEdit(last); }
@@ -230,15 +254,18 @@ export default function ChatThread({ otherId, onActivity }) {
     if (editing) { await saveEdit(); return; }
     const content = text.trim();
     if (!content) return;
+    const quoted = replyTo;
     setText('');
+    setReplyTo(null);
     stopTyping();
     setError('');
     try {
-      const m = await api(`/api/chat/with/${otherId}/messages`, { method: 'POST', body: { content } });
+      const m = await api(`/api/chat/with/${otherId}/messages`, { method: 'POST', body: { content, replyToMessageId: quoted?.id ?? null } });
       addMessage(m);
       onActivity?.();
     } catch (err) {
       setText(content);
+      setReplyTo(quoted);
       setError(err.errors ? Object.values(err.errors).flat().join(' ') : err.message);
     }
   }
@@ -263,12 +290,12 @@ export default function ChatThread({ otherId, onActivity }) {
       </header>
 
       <div className="thread-body">
-        {cursor && <button className="link small" onClick={loadOlder}>Load older messages</button>}
+        {cursor && <button className="link small" onClick={() => loadOlder()}>Load older messages</button>}
         {messages.length === 0 && <p className="muted small center">Say hi to {other.firstName} 👋</p>}
         {messages.map((m, i) => {
           const mine = m.senderId === me.id;
           return (
-            <div key={m.id} className={`bubble-row ${mine ? 'mine' : 'theirs'}`}>
+            <div key={m.id} data-message-id={m.id} className={`bubble-row ${mine ? 'mine' : 'theirs'}`}>
               <ReactableBubble
                 message={m}
                 mine={mine}
@@ -277,6 +304,8 @@ export default function ChatThread({ otherId, onActivity }) {
                 onChange={updateReactions}
                 onEdit={canEditMessage(m, mine) ? startEdit : undefined}
                 onDelete={setDeleting}
+                onReply={startReply}
+                onJumpToReply={jumpToReply}
               />
               {mine && i === lastMineIndex && (
                 <div className="muted small">{m.readAtUtc ? `Seen ${timeAgo(m.readAtUtc)}` : 'Sent'}</div>
@@ -298,6 +327,7 @@ export default function ChatThread({ otherId, onActivity }) {
           <button type="button" aria-label="Cancel editing" onClick={cancelEdit}>✕</button>
         </div>
       )}
+      {replyTo && !editing && <ReplyBar reply={replyTo} onCancel={() => setReplyTo(null)} />}
       <form className="thread-form" onSubmit={send}>
         {voice.status === 'recording' ? <VoiceRecordingBar recorder={voice} /> : (
           <>

@@ -4,6 +4,7 @@ import { isEmojiOnly } from '../utils/emoji.js';
 import { REACTIONS, mineOf, reactionOf } from '../utils/reactions.js';
 import AttachmentBubble from './AttachmentBubble.jsx';
 import ReactionDetails from './ReactionDetails.jsx';
+import ReplyQuote from './ReplyQuote.jsx';
 
 /**
  * A chat bubble that can be reacted to. Used by private chat and group chat.
@@ -18,8 +19,10 @@ import ReactionDetails from './ReactionDetails.jsx';
  *   onChange     (messageId, reactions) => void   called with the server's updated chips
  *   onEdit       (message) => void   omit when the user may not edit this message (hides "Edit")
  *   onDelete     (message) => void   omit when the user may not delete this message (hides "Delete")
+ *   onReply      (message) => void   start a reply to this message (any kind: text, photo, song, voice, file)
+ *   onJumpToReply (messageId) => void   called when the quote above a reply is clicked
  */
-export default function ReactableBubble({ message, mine, title, reactionsUrl, onChange, onEdit, onDelete }) {
+export default function ReactableBubble({ message, mine, title, reactionsUrl, onChange, onEdit, onDelete, onReply, onJumpToReply }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerBelow, setPickerBelow] = useState(false);
@@ -30,7 +33,7 @@ export default function ReactableBubble({ message, mine, title, reactionsUrl, on
   const reactions = message.reactions ?? [];
   const myReaction = mineOf(reactions);
 
-  const hasMenu = Boolean(onEdit || onDelete);
+  const hasMenu = Boolean(onReply || onEdit || onDelete);
 
   // Close the picker / menu when clicking/tapping anywhere else, or pressing Escape
   useEffect(() => {
@@ -87,6 +90,8 @@ export default function ReactableBubble({ message, mine, title, reactionsUrl, on
 
   return (
     <>
+      {message.replyTo && <ReplyQuote reply={message.replyTo} onJump={onJumpToReply} />}
+
       <div className="bubble-line" ref={lineRef} onContextMenu={onContextMenu}>
         {message.attachment
           ? <AttachmentBubble message={message} path={`${reactionsUrl}/attachment`} title={title} />
@@ -94,12 +99,15 @@ export default function ReactableBubble({ message, mine, title, reactionsUrl, on
 
         <button type="button" className={`react-btn ${pickerOpen ? 'open' : ''}`} aria-label="React to message" onClick={togglePicker}>☺</button>
 
+        {onReply && <button type="button" className="react-btn" aria-label="Reply" title="Reply" onClick={() => onReply(message)}>↩</button>}
+
         {hasMenu && (
           <button type="button" className={`react-btn ${menuOpen ? 'open' : ''}`} aria-label="Message actions" aria-haspopup="menu" onClick={toggleMenu}>⋯</button>
         )}
 
         {menuOpen && (
           <div className="msg-menu" role="menu">
+            {onReply && <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onReply(message); }}>↩ Reply</button>}
             {onEdit && <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onEdit(message); }}>✎ Edit</button>}
             {onDelete && <button type="button" role="menuitem" className="danger" onClick={() => { setMenuOpen(false); onDelete(message); }}>🗑 Delete</button>}
           </div>

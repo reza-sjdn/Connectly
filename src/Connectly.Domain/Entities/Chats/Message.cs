@@ -22,6 +22,12 @@ public class Message : MiddleBaseEntity
     /// <summary>"Delete for me": the recipient no longer sees this message. The row stays for the sender.</summary>
     public bool HiddenForRecipient { get; set; }
 
+    /// <summary>
+    /// The message this one replies to (Telegram-style reply), in the same conversation. Null = not a reply.
+    /// Deliberately NOT a foreign key: when the original is deleted the id stays, and the reply shows "Deleted message".
+    /// </summary>
+    public Guid? ReplyToMessageId { get; set; }
+
     // ---- attachment (all null for a text message) ----
     public MessageKind Kind { get; set; } = MessageKind.Text;
     /// <summary>Key of the file in private storage (never a public URL). Downloads go through an authorized endpoint.</summary>

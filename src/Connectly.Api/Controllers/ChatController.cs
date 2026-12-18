@@ -20,7 +20,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Connectly.Api.Controllers;
 
-public record SendMessageRequest(string Content);
+public record SendMessageRequest(string Content, Guid? ReplyToMessageId = null);
 public record EditMessageRequest(string Content);
 
 [ApiController]
@@ -44,22 +44,23 @@ public class ChatController(ISender sender) : ControllerBase
 
     [HttpPost("with/{userId:guid}/messages")]
     public async Task<ActionResult<MessageDto>> Send(Guid userId, SendMessageRequest body, CancellationToken ct)
-        => Ok(await sender.Send(new SendMessageCommand(userId, body.Content), ct));
+        => Ok(await sender.Send(new SendMessageCommand(userId, body.Content, body.ReplyToMessageId), ct));
 
     // multipart/form-data: "file" (required, max 50 MB) + optional "caption", "width"/"height" (images),
     // "durationSeconds" (songs, voice) and "asFile" (send a photo or song as a plain file);
-    // a voice message sends "asVoice"=true, "durationSeconds" and an optional "waveform" (base64, up to 128 bytes)
+    // a voice message sends "asVoice"=true, "durationSeconds" and an optional "waveform" (base64, up to 128 bytes);
+    // any of them can be a reply: "replyToMessageId" = id of a message of this conversation
     [HttpPost("with/{userId:guid}/attachments")]
     [RequestSizeLimit(ChatAttachmentFile.RequestLimitBytes)]
     public async Task<ActionResult<MessageDto>> SendAttachment(
         Guid userId, IFormFile file, [FromForm] string? caption, [FromForm] int? width, [FromForm] int? height,
         [FromForm] int? durationSeconds, [FromForm] bool? asFile,
-        [FromForm] bool? asVoice, [FromForm] string? waveform, CancellationToken ct)
+        [FromForm] bool? asVoice, [FromForm] string? waveform, [FromForm] Guid? replyToMessageId, CancellationToken ct)
     {
         var upload = new FileUpload(file.OpenReadStream(), file.FileName, file.ContentType, file.Length);
         return Ok(await sender.Send(
             new SendAttachmentCommand(userId, upload, caption, width, height, durationSeconds, asFile ?? false,
-                asVoice ?? false, waveform), ct));
+                asVoice ?? false, waveform, replyToMessageId), ct));
     }
 
     // Participants only. ?download=true forces "Save as" (Content-Disposition: attachment).

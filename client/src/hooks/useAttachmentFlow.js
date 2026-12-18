@@ -21,15 +21,16 @@ function friendly(e) {
  * @param pathFor   (message) => the message's attachment url (used to reuse the local preview as the sent photo)
  * @param onSent    (message) => void   the server's message, add it to the thread
  * @param onQueued  () => void          called when uploads are queued (scroll to bottom)
+ * @param replyToId id of the message being replied to (or undefined). The first queued file becomes the reply.
  */
-export function useAttachmentFlow({ endpoint, pathFor, onSent, onQueued }) {
+export function useAttachmentFlow({ endpoint, pathFor, onSent, onQueued, replyToId }) {
   const [draft, setDraft] = useState(null);       // File[] waiting in the dialog
   const [pending, setPending] = useState([]);     // uploads in progress / failed (shown as bubbles)
   const [notice, setNotice] = useState('');
   const [dragging, setDragging] = useState(false);
 
-  const live = useRef({ endpoint, pathFor, onSent, onQueued });
-  live.current = { endpoint, pathFor, onSent, onQueued };
+  const live = useRef({ endpoint, pathFor, onSent, onQueued, replyToId });
+  live.current = { endpoint, pathFor, onSent, onQueued, replyToId };
 
   const jobs = useRef(new Map());                 // id -> { file, ctrl, ... } (not state: not for rendering)
   const queue = useRef(Promise.resolve());        // uploads run one after another, so messages keep their order
@@ -74,6 +75,7 @@ export function useAttachmentFlow({ endpoint, pathFor, onSent, onQueued }) {
       if (job.meta.height) form.append('height', String(job.meta.height));
       if (job.meta.durationSeconds !== undefined) form.append('durationSeconds', String(job.meta.durationSeconds));
       if (job.asFile) form.append('asFile', 'true');
+      if (job.replyToId) form.append('replyToMessageId', job.replyToId);
       if (job.voice) {
         form.append('asVoice', 'true');
         if (job.waveform) form.append('waveform', job.waveform);
@@ -135,6 +137,7 @@ export function useAttachmentFlow({ endpoint, pathFor, onSent, onQueued }) {
       const text = i === 0 ? caption.trim() : '';   // the caption goes with the first file
       jobs.current.set(id, {
         id, file, kind, asFile, caption: text, localUrl, cancelled: false,
+        replyToId: i === 0 ? cfg.replyToId : undefined,   // like the caption: only the first file quotes the message
         endpoint: cfg.endpoint, pathFor: cfg.pathFor, onSent: cfg.onSent,
       });
       setPending((list) => [...list, { id, kind, fileName: file.name, size: file.size, caption: text, localUrl, progress: 0, status: 'queued', error: '' }]);
@@ -150,6 +153,7 @@ export function useAttachmentFlow({ endpoint, pathFor, onSent, onQueued }) {
     const file = new File([blob], `voice${extensionForMime(mimeType)}`, { type: mimeType });
     jobs.current.set(id, {
       id, file, kind: 'Voice', voice: true, waveform, caption: '', localUrl: null, cancelled: false,
+      replyToId: cfg.replyToId,
       meta: { durationSeconds },                      // measured while recording: the file itself has no reliable length
       endpoint: cfg.endpoint, pathFor: cfg.pathFor, onSent: cfg.onSent,
     });

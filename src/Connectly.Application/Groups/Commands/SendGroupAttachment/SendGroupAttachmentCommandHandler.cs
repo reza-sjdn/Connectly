@@ -19,6 +19,9 @@ public class SendGroupAttachmentCommandHandler(
         var me = currentUser.UserId ?? throw new AppUnauthorizedException();
         await GroupAccess.RequireMemberAsync(db, request.GroupId, me, ct);
 
+        if (request.ReplyToMessageId is { } replyId)
+            await ReplyPreviews.RequireGroupTargetAsync(db, request.GroupId, replyId, ct);
+
         var stored = await ChatAttachmentFile.StoreAsync(request, "group-chat", storage, ct);
 
         try
@@ -27,6 +30,7 @@ public class SendGroupAttachmentCommandHandler(
             {
                 GroupId = request.GroupId,
                 SenderId = me,
+                ReplyToMessageId = request.ReplyToMessageId,
                 Content = stored.Kind == MessageKind.Voice ? string.Empty : (request.Caption ?? string.Empty).Trim(),   // voice messages have no caption
                 Kind = stored.Kind,
                 AttachmentKey = stored.Key,
@@ -51,6 +55,8 @@ public class SendGroupAttachmentCommandHandler(
                         m.AttachmentDurationSeconds, m.AttachmentWaveform)
                 })
                 .FirstAsync(ct);
+            if (request.ReplyToMessageId is { } quoted)
+                dto = dto with { ReplyTo = (await ReplyPreviews.ForGroupAsync(db, request.GroupId, [quoted], ct))[quoted] };
 
             var memberIds = await GroupMessageReactionProjection.MemberIdsAsync(db, request.GroupId, ct);
             await realtime.GroupMessageReceivedAsync(memberIds, dto, ct);   // sender's other tabs included

@@ -26,6 +26,8 @@ public interface IAttachmentCommand
     bool AsVoice { get; }
     /// <summary>Voice messages only: base64 of up to 128 loudness bytes (0-255), drawn as the bars of the bubble.</summary>
     string? Waveform { get; }
+    /// <summary>The message this one replies to (Telegram-style reply), or null.</summary>
+    Guid? ReplyToMessageId { get; }
 }
 
 public static class ChatAttachmentFile
@@ -191,6 +193,7 @@ public abstract class AttachmentCommandValidator<T> : AbstractValidator<T> where
             .NotNull().WithMessage("A voice message needs its length.")
             .InclusiveBetween(1, ChatAttachmentFile.MaxVoiceSeconds).WithMessage("A voice message must be between 1 second and 1 hour long.")
             .When(x => x.AsVoice);
+        RuleFor(x => x.ReplyToMessageId).NotEqual(Guid.Empty).When(x => x.ReplyToMessageId.HasValue);
         RuleFor(x => x.Waveform)
             .Must(BeValidWaveform).WithMessage("The waveform is not valid.")
             .When(x => !string.IsNullOrEmpty(x.Waveform));

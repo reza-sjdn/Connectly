@@ -34,7 +34,7 @@ namespace Connectly.Api.Controllers;
 
 public record UpdateGroupRequest(string Name, string? Description, GroupPrivacy Privacy);
 public record ChangeRoleRequest(GroupRole Role);
-public record SendGroupMessageRequest(string Content);
+public record SendGroupMessageRequest(string Content, Guid? ReplyToMessageId = null);
 public record EditGroupMessageRequest(string Content);
 
 [ApiController]
@@ -119,7 +119,7 @@ public class GroupsController(ISender sender) : ControllerBase
 
     [HttpPost("{id:guid}/messages")]
     public async Task<ActionResult<GroupMessageDto>> SendMessage(Guid id, SendGroupMessageRequest body, CancellationToken ct)
-        => Ok(await sender.Send(new SendGroupMessageCommand(id, body.Content), ct));
+        => Ok(await sender.Send(new SendGroupMessageCommand(id, body.Content, body.ReplyToMessageId), ct));
 
     // multipart/form-data: "file" (required, max 50 MB) + optional "caption", "width"/"height" (images),
     // "durationSeconds" (songs) and "asFile" (send a photo or song as a plain file). Active members only.
@@ -128,12 +128,12 @@ public class GroupsController(ISender sender) : ControllerBase
     public async Task<ActionResult<GroupMessageDto>> SendAttachment(
         Guid id, IFormFile file, [FromForm] string? caption, [FromForm] int? width, [FromForm] int? height,
         [FromForm] int? durationSeconds, [FromForm] bool? asFile,
-        [FromForm] bool? asVoice, [FromForm] string? waveform, CancellationToken ct)
+        [FromForm] bool? asVoice, [FromForm] string? waveform, [FromForm] Guid? replyToMessageId, CancellationToken ct)
     {
         var upload = new FileUpload(file.OpenReadStream(), file.FileName, file.ContentType, file.Length);
         return Ok(await sender.Send(
             new SendGroupAttachmentCommand(id, upload, caption, width, height, durationSeconds, asFile ?? false,
-                asVoice ?? false, waveform), ct));
+                asVoice ?? false, waveform, replyToMessageId), ct));
     }
 
     // Active members of that group only. ?download=true forces "Save as" (Content-Disposition: attachment).

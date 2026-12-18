@@ -1,5 +1,6 @@
 using Connectly.Application.Chat.Dtos;
 using Connectly.Application.Common.Exceptions;
+using Connectly.Application.Common.Helpers;
 using Connectly.Application.Common.Interfaces;
 using Connectly.Domain.Entities.Chats;
 using Connectly.Domain.Entities.UserProfiles;
@@ -34,6 +35,11 @@ public class SendMessageCommandHandler(
             conversation = new Conversation { UserAId = a, UserBId = b, CreatedAtUtc = now };
             db.Conversations.Add(conversation);
         }
+
+        // A reply must quote a message of this very conversation that I can still see.
+        if (request.ReplyToMessageId is { } replyId)
+            await ReplyPreviews.RequirePrivateTargetAsync(db, conversation.Id, replyId, me, ct);
+
         conversation.LastMessageAtUtc = now;
 
         var message = new Message
@@ -41,12 +47,15 @@ public class SendMessageCommandHandler(
             ConversationId = conversation.Id,
             SenderId = me,
             Content = request.Content.Trim(),
-            CreatedAtUtc = now
+            CreatedAtUtc = now,
+            ReplyToMessageId = request.ReplyToMessageId
         };
         db.Messages.Add(message);
         await db.SaveChangesAsync(ct);
 
         var dto = new MessageDto(message.Id, conversation.Id, me, request.RecipientId, message.Content, now, null);
+        if (request.ReplyToMessageId is { } quoted)
+            dto = dto with { ReplyTo = (await ReplyPreviews.ForPrivateAsync(db, conversation.Id, [quoted], me, ct))[quoted] };
 
         // Both participants: the recipient's tabs get the message, the sender's other tabs stay in sync.
         await realtime.MessageReceivedAsync([me, request.RecipientId], dto, ct);

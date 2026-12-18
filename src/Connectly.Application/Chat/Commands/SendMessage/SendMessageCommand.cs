@@ -3,4 +3,4 @@ using MediatR;
 
 namespace Connectly.Application.Chat.Commands.SendMessage;
 
-public record SendMessageCommand(Guid RecipientId, string Content) : IRequest<MessageDto>;
+public record SendMessageCommand(Guid RecipientId, string Content, Guid? ReplyToMessageId = null) : IRequest<MessageDto>;

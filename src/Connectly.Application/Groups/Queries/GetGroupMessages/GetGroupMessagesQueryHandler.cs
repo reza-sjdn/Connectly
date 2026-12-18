@@ -24,22 +24,36 @@ public class GetGroupMessagesQueryHandler(IApplicationDbContext db, ICurrentUser
         var rows = await query
             .OrderByDescending(m => m.CreatedAtUtc).ThenByDescending(m => m.Id)
             .Take(request.PageSize + 1)
-            .Select(m => new GroupMessageDto(m.Id, m.GroupId,
-                new AuthorDto(m.Sender.Id, m.Sender.FirstName, m.Sender.LastName, m.Sender.AvatarUrl),
-                m.Content, m.CreatedAtUtc)
+            .Select(m => new
             {
-                EditedAtUtc = m.EditedAtUtc,
-                Attachment = ChatAttachmentMapping.ToDto(m.AttachmentKey, m.Kind, m.AttachmentFileName,
-                    m.AttachmentContentType, m.AttachmentSize, m.AttachmentWidth, m.AttachmentHeight,
-                    m.AttachmentDurationSeconds, m.AttachmentWaveform)
+                Dto = new GroupMessageDto(m.Id, m.GroupId,
+                    new AuthorDto(m.Sender.Id, m.Sender.FirstName, m.Sender.LastName, m.Sender.AvatarUrl),
+                    m.Content, m.CreatedAtUtc)
+                {
+                    EditedAtUtc = m.EditedAtUtc,
+                    Attachment = ChatAttachmentMapping.ToDto(m.AttachmentKey, m.Kind, m.AttachmentFileName,
+                        m.AttachmentContentType, m.AttachmentSize, m.AttachmentWidth, m.AttachmentHeight,
+                        m.AttachmentDurationSeconds, m.AttachmentWaveform)
+                },
+                ReplyId = m.ReplyToMessageId
             })
             .ToListAsync(ct);
 
         var hasMore = rows.Count > request.PageSize;
-        var items = hasMore ? rows.Take(request.PageSize).ToList() : rows;
+        var page = hasMore ? rows.Take(request.PageSize).ToList() : rows;
+        var items = page.Select(r => r.Dto).ToList();
+
         var reactions = await GroupMessageReactionProjection.SummariesAsync(db, items.Select(m => m.Id).ToList(), me, ct);
-        var withReactions = items
-            .Select(m => reactions.TryGetValue(m.Id, out var chips) ? m with { Reactions = chips } : m)
+        var quotes = await ReplyPreviews.ForGroupAsync(db, request.GroupId,
+            page.Where(r => r.ReplyId.HasValue).Select(r => r.ReplyId!.Value).Distinct().ToList(), ct);
+
+        var withReactions = page
+            .Select(r =>
+            {
+                var m = r.Dto;
+                if (r.ReplyId is { } quoted) m = m with { ReplyTo = quotes[quoted] };
+                return reactions.TryGetValue(m.Id, out var chips) ? m with { Reactions = chips } : m;
+            })
             .ToList();
 
         return new CursorPage<GroupMessageDto>(withReactions, hasMore ? PageCursor.Encode(items[^1].CreatedAtUtc, items[^1].Id) : null);

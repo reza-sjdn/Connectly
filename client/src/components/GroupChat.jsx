@@ -6,7 +6,7 @@ import { useAttachmentFlow } from '../hooks/useAttachmentFlow.js';
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder.js';
 import { useHubEvent } from '../realtime/RealtimeContext.jsx';
 import { insertAtCaret } from '../utils/emoji.js';
-import { applyEdit, canEditMessage, errorText, messagePreview, removeMessage } from '../utils/messages.js';
+import { applyEdit, buildReplyTarget, canEditMessage, errorText, jumpToMessage, messagePreview, removeMessage } from '../utils/messages.js';
 import { applyReactionsChange, withReactions } from '../utils/reactions.js';
 import { timeAgo } from '../utils/time.js';
 import AttachButton from './AttachButton.jsx';
@@ -15,6 +15,7 @@ import DeleteMessageDialog from './DeleteMessageDialog.jsx';
 import EmojiPicker from './EmojiPicker.jsx';
 import PendingUploads from './PendingUploads.jsx';
 import ReactableBubble from './ReactableBubble.jsx';
+import { ReplyBar } from './ReplyQuote.jsx';
 import { VoiceMicButton, VoiceRecordingBar } from './VoiceRecorder.jsx';
 
 export default function GroupChat({ groupId, isAdmin = false }) {
@@ -26,6 +27,7 @@ export default function GroupChat({ groupId, isAdmin = false }) {
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
+  const [replyTo, setReplyTo] = useState(null);   // the quote of the message I am replying to
   const bottomRef = useRef(null);
   const inputRef = useRef(null);
   const stick = useRef(true);
@@ -38,6 +40,8 @@ export default function GroupChat({ groupId, isAdmin = false }) {
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [groupId]);
+
+  useEffect(() => { setReplyTo(null); }, [groupId]);
 
   useEffect(() => {
     if (stick.current) bottomRef.current?.scrollIntoView({ block: 'end' });
@@ -53,7 +57,8 @@ export default function GroupChat({ groupId, isAdmin = false }) {
     endpoint: `/api/groups/${groupId}/attachments`,
     pathFor: (m) => `/api/groups/${groupId}/messages/${m.id}/attachment`,
     onSent: add,
-    onQueued: () => { stick.current = true; },
+    onQueued: () => { stick.current = true; setReplyTo(null); },
+    replyToId: replyTo?.id,
   });
 
   useEffect(() => {
@@ -77,6 +82,7 @@ export default function GroupChat({ groupId, isAdmin = false }) {
     setMessages((prev) => removeMessage(prev, change.id));
     if (editing?.id === change.id) cancelEdit();
     if (deleting?.id === change.id) setDeleting(null);
+    setReplyTo((r) => (r?.id === change.id ? null : r));   // cannot reply to a message that is gone
   });
 
   // A member changed a reaction. Message ids are unique, so events for other groups simply match nothing.
@@ -99,15 +105,31 @@ export default function GroupChat({ groupId, isAdmin = false }) {
     requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(result.caret, result.caret); });
   }
 
-  async function loadOlder() {
-    const page = await api(`/api/groups/${groupId}/messages?pageSize=30&cursor=${encodeURIComponent(cursor)}`);
+  async function loadOlder(from = cursor) {
+    const page = await api(`/api/groups/${groupId}/messages?pageSize=30&cursor=${encodeURIComponent(from)}`);
     stick.current = false;
     setMessages((prev) => [...[...page.items].reverse(), ...prev]);
     setCursor(page.nextCursor);
+    return page;
+  }
+
+  // Click on the quote above a reply: scroll to the original (loading older messages if it is far back).
+  async function jumpToReply(id) {
+    try {
+      if (!(await jumpToMessage(id, cursor, loadOlder))) setError('That message is too far back to find.');
+    } catch (e) { setError(errorText(e)); }
+  }
+
+  function startReply(m) {
+    setError('');
+    if (editing) cancelEdit();
+    setReplyTo(buildReplyTarget(m, m.sender.id, `${m.sender.firstName} ${m.sender.lastName}`));
+    requestAnimationFrame(() => inputRef.current?.focus());
   }
 
   function startEdit(m) {
     setError('');
+    setReplyTo(null);
     setEditing(m);
     setText(m.content);
     requestAnimationFrame(() => inputRef.current?.focus());
@@ -136,10 +158,12 @@ export default function GroupChat({ groupId, isAdmin = false }) {
     stick.current = false;
     setMessages((prev) => removeMessage(prev, deleting.id));
     if (editing?.id === deleting.id) cancelEdit();
+    setReplyTo((r) => (r?.id === deleting.id ? null : r));
   }
 
   function onInputKeyDown(e) {
     if (e.key === 'Escape' && editing) { e.preventDefault(); cancelEdit(); return; }
+    if (e.key === 'Escape' && replyTo) { e.preventDefault(); setReplyTo(null); return; }
     if (e.key === 'ArrowUp' && !editing && !text) {
       const last = [...messages].reverse().find((m) => m.sender.id === me.id && canEditMessage(m, true));
       if (last) { e.preventDefault(); startEdit(last); }
@@ -151,10 +175,12 @@ export default function GroupChat({ groupId, isAdmin = false }) {
     if (editing) { await saveEdit(); return; }
     const content = text.trim();
     if (!content) return;
+    const quoted = replyTo;
     setText('');
+    setReplyTo(null);
     setError('');
-    try { add(await api(`/api/groups/${groupId}/messages`, { method: 'POST', body: { content } })); }
-    catch (err) { setText(content); setError(err.message); }
+    try { add(await api(`/api/groups/${groupId}/messages`, { method: 'POST', body: { content, replyToMessageId: quoted?.id ?? null } })); }
+    catch (err) { setText(content); setReplyTo(quoted); setError(errorText(err)); }
   }
 
   if (loading) return <div className="card muted">Loading…</div>;
@@ -163,12 +189,12 @@ export default function GroupChat({ groupId, isAdmin = false }) {
     <div className="card chat-pane">
       <div className={`thread ${files.dragging ? 'drop-active' : ''}`} style={{ height: 480 }} {...files.dropProps}>
         <div className="thread-body">
-          {cursor && <button className="link small" onClick={loadOlder}>Load older messages</button>}
+          {cursor && <button className="link small" onClick={() => loadOlder()}>Load older messages</button>}
           {messages.length === 0 && <p className="muted small center">No messages yet. Say hi to the group 👋</p>}
           {messages.map((m) => {
             const mine = m.sender.id === me.id;
             return (
-              <div key={m.id} className={`bubble-row ${mine ? 'mine' : 'theirs'}`}>
+              <div key={m.id} data-message-id={m.id} className={`bubble-row ${mine ? 'mine' : 'theirs'}`}>
                 {!mine && (
                   <Link to={`/profile/${m.sender.id}`} className="muted small">
                     {m.sender.firstName} {m.sender.lastName} · {timeAgo(m.createdAtUtc)}
@@ -181,6 +207,8 @@ export default function GroupChat({ groupId, isAdmin = false }) {
                   onChange={updateReactions}
                   onEdit={canEditMessage(m, mine) ? startEdit : undefined}
                   onDelete={mine || isAdmin ? setDeleting : undefined}
+                  onReply={startReply}
+                  onJumpToReply={jumpToReply}
                 />
               </div>
             );
@@ -197,6 +225,7 @@ export default function GroupChat({ groupId, isAdmin = false }) {
             <button type="button" aria-label="Cancel editing" onClick={cancelEdit}>✕</button>
           </div>
         )}
+        {replyTo && !editing && <ReplyBar reply={replyTo} onCancel={() => setReplyTo(null)} />}
         <form className="thread-form" onSubmit={send}>
           {voice.status === 'recording' ? <VoiceRecordingBar recorder={voice} /> : (
             <>

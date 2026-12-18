@@ -14,4 +14,7 @@ public record MessageDto(
 
     /// <summary>The file, photo or song of this message; null for a text message. Content is then the caption.</summary>
     public AttachmentDto? Attachment { get; init; }
+
+    /// <summary>The quoted message when this one is a reply; null otherwise.</summary>
+    public ReplyPreviewDto? ReplyTo { get; init; }
 }

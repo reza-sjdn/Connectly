@@ -26,6 +26,17 @@ public class SendAttachmentCommandHandler(
         if (!await db.UserProfiles.AnyAsync(p => p.Id == request.RecipientId, ct))
             throw new NotFoundException(nameof(UserProfile), request.RecipientId);
 
+        // Reply target: checked before any bytes are written (a message of this conversation that I can still see).
+        if (request.ReplyToMessageId is { } replyId)
+        {
+            var (first, second) = ChatPair.Order(me, request.RecipientId);
+            var existingId = await db.Conversations
+                .Where(c => c.UserAId == first && c.UserBId == second)
+                .Select(c => (Guid?)c.Id)
+                .FirstOrDefaultAsync(ct);
+            await ReplyPreviews.RequirePrivateTargetAsync(db, existingId, replyId, me, ct);
+        }
+
         // Only after the cheap checks: the bytes are written to private storage here.
         var stored = await ChatAttachmentFile.StoreAsync(request, "chat", storage, ct);
 
@@ -48,6 +59,7 @@ public class SendAttachmentCommandHandler(
                 SenderId = me,
                 Content = stored.Kind == MessageKind.Voice ? string.Empty : (request.Caption ?? string.Empty).Trim(),   // voice messages have no caption
                 CreatedAtUtc = now,
+                ReplyToMessageId = request.ReplyToMessageId,
                 Kind = stored.Kind,
                 AttachmentKey = stored.Key,
                 AttachmentFileName = stored.FileName,
@@ -65,6 +77,8 @@ public class SendAttachmentCommandHandler(
             {
                 Attachment = stored.ToDto()
             };
+            if (request.ReplyToMessageId is { } quoted)
+                dto = dto with { ReplyTo = (await ReplyPreviews.ForPrivateAsync(db, conversation.Id, [quoted], me, ct))[quoted] };
 
             await realtime.MessageReceivedAsync([me, request.RecipientId], dto, ct);
             return dto;

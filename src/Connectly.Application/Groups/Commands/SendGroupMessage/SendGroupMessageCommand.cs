@@ -4,4 +4,4 @@ using MediatR;
 namespace Connectly.Application.Groups.Commands.SendGroupMessage;
 
 // ---------- group chat ----------
-public record SendGroupMessageCommand(Guid GroupId, string Content) : IRequest<GroupMessageDto>;
+public record SendGroupMessageCommand(Guid GroupId, string Content, Guid? ReplyToMessageId = null) : IRequest<GroupMessageDto>;

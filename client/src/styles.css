@@ -353,3 +353,16 @@ label select { margin-top:4px; }
 .edit-bar-text { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); }
 .edit-bar button { border:0; background:none; cursor:pointer; color:var(--muted); font-size:18px; line-height:1; }
 .btn-danger, .btn-primary.btn-danger { background:#c0392b; border-color:#c0392b; }
+
+/* ---- replies (Telegram-style) ---- */
+.reply-quote { display:flex; flex-direction:column; align-items:flex-start; gap:1px; max-width:100%; margin-bottom:2px; padding:4px 10px; text-align:left; cursor:pointer;
+  border:0; border-left:3px solid var(--blue); border-radius:8px; background:#e7f3ff; color:var(--text); font:inherit; font-size:13px; }
+.reply-quote:hover:not(:disabled) { background:#d6e9ff; }
+.reply-quote:disabled { cursor:default; border-left-color:var(--line); background:var(--bg); }
+.reply-quote.deleted .reply-quote-text { font-style:italic; color:var(--muted); }
+.reply-quote-name { color:var(--blue); font-weight:600; }
+.reply-quote-text { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); }
+.bubble-row.mine .reply-quote { border-left:0; border-right:3px solid var(--blue); text-align:right; align-items:flex-end; }
+.reply-bar .edit-bar-title { color:var(--blue); }
+.bubble-row.flash .bubble-line > :first-child { animation:reply-flash 1.5s ease-out; }
+@keyframes reply-flash { 0%,35% { box-shadow:0 0 0 4px rgba(24,119,242,.45); } 100% { box-shadow:0 0 0 4px rgba(24,119,242,0); } }
